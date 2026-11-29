@@ -126,8 +126,11 @@ var (
     errAnswerLost = errors.New("payment processor did not answer")
 )
 
+// Charge takes a reference that identifies the operation. A real
+// processor takes it as its idempotency key and stores it with the
+// charge, so a charge with an unknown outcome can be found again.
 func (p *payments) Charge(
-    ctx context.Context, account string, cents int64,
+    ctx context.Context, ref, account string, cents int64,
 ) (string, error) {
     if p.down.Load() {
         return "", errProcessorDown
@@ -194,7 +197,9 @@ func createOrderHandler(pay *payments, store *orderStore) fiber.Handler {
         // its own, well below the lock TTL.
         ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
         defer cancel()
-        chargeID, err := pay.Charge(ctx, accountID(c), in.Cents)
+        // The same reference for every attempt of this operation.
+        ref := accountID(c) + ":" + c.Get(keyHeader)
+        chargeID, err := pay.Charge(ctx, ref, accountID(c), in.Cents)
         switch {
         case errors.Is(err, errProcessorDown):
             // Refused before money moved: an error is not stored, and a
@@ -204,7 +209,7 @@ func createOrderHandler(pay *payments, store *orderStore) fiber.Handler {
         case err != nil:
             // The outcome is unknown. Store the answer so that a retry
             // cannot charge again, and reconcile with the processor.
-            log.Printf("charge for %s unknown: %v", accountID(c), err)
+            log.Printf("charge %s unknown, reconcile: %v", ref, err)
             return c.Status(fiber.StatusBadGateway).JSON(fiber.Map{
                 "error": "payment outcome unknown, do not retry",
             })
@@ -676,7 +681,11 @@ Not every processor error is that clear, though. A timeout or a reset
 connection can arrive after the processor has charged the card, so the outcome
 is unknown. Returning an error there would let the retry charge again. The
 handler stores a `502` that tells the client not to retry, and the charge has to
-be reconciled with the processor before anyone tries again with a new key.
+be reconciled with the processor before anyone tries again with a new key. For
+that, the handler sends a reference built from the account and the client's key
+with every attempt and logs it when the outcome is unknown, so the charge can be
+found again on the processor's side. A real app would also write a pending
+operation with that reference to its database before calling the processor.
 `TestUnknownOutcomeIsStored` simulates a processor that charges and then loses
 its answer: the retry gets the stored `502`, and the card is charged once. Treat
 an error as retryable only when you know that nothing happened.
@@ -695,9 +704,12 @@ handler returns. If the process dies between the charge and that write, nothing
 is stored, the lock expires, and the retry charges again. That is why payment
 processors accept an idempotency key of their own. Pass a key derived from the
 scope and the client's key down to the processor, and the processor refuses the
-second charge for the same operation. With such a key, an unknown outcome also
-becomes safe to retry, because the processor answers the repeat with the
-original charge.
+second charge for the same operation, at least while it still keeps the key;
+Stripe documents at least 24 hours. A repeat does not necessarily return the
+charge, though. Stripe replays the saved response of the first request, and if
+that was a `500`, the repeat is the same `500` without a charge ID. The key
+prevents the second charge, but an unknown outcome still has to be reconciled
+with the processor before you treat the charge as settled.
 
 ## What a Replay Contains
 
