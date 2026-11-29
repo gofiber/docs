@@ -85,6 +85,7 @@ import (
     "errors"
     "fmt"
     "log"
+    "math/rand/v2"
     "os"
     "sync"
     "sync/atomic"
@@ -114,9 +115,16 @@ type payments struct {
     latency time.Duration
     charges atomic.Int64
     down    atomic.Bool // refuses every charge, for the tests
+    lost    atomic.Bool // charges, then loses the answer, for the tests
 }
 
-var errProcessorDown = errors.New("payment processor unavailable")
+var (
+    // errProcessorDown means the processor refused before moving money.
+    errProcessorDown = errors.New("payment processor unavailable")
+    // errAnswerLost stands for a timeout or a reset connection: the
+    // charge may or may not have happened.
+    errAnswerLost = errors.New("payment processor did not answer")
+)
 
 func (p *payments) Charge(
     ctx context.Context, account string, cents int64,
@@ -129,7 +137,11 @@ func (p *payments) Charge(
     case <-ctx.Done():
         return "", ctx.Err()
     }
-    return fmt.Sprintf("ch_%d", p.charges.Add(1)), nil
+    n := p.charges.Add(1)
+    if p.lost.Load() {
+        return "", errAnswerLost
+    }
+    return fmt.Sprintf("ch_%d", n), nil
 }
 
 type order struct {
@@ -142,14 +154,15 @@ type order struct {
 type orderStore struct {
     mu     sync.Mutex
     orders map[string]order
-    seq    atomic.Int64
     fail   atomic.Bool // makes the next Save fail, for the tests
 }
 
 var errStoreDown = errors.New("order store unavailable")
 
+// NewID is random so that instances do not hand out the same ID. A real
+// app takes the ID from its database.
 func (s *orderStore) NewID() string {
-    return fmt.Sprintf("ord_%d", 1000+s.seq.Add(1))
+    return fmt.Sprintf("ord_%012d", rand.Uint64N(1e12))
 }
 
 func (s *orderStore) Save(o order) error {
@@ -177,16 +190,24 @@ func createOrderHandler(pay *payments, store *orderStore) fiber.Handler {
                 "amount_cents must be positive")
         }
 
-        // Nothing has happened yet: an error here is not stored, and a
-        // retry with the same key runs the handler again. Fiber's Ctx is
-        // never canceled, so the call gets a deadline of its own, well
-        // below the lock TTL.
+        // Fiber's Ctx is never canceled, so the call gets a deadline of
+        // its own, well below the lock TTL.
         ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
         defer cancel()
         chargeID, err := pay.Charge(ctx, accountID(c), in.Cents)
-        if err != nil {
-            return fiber.NewError(fiber.StatusBadGateway,
-                "payment failed, safe to retry")
+        switch {
+        case errors.Is(err, errProcessorDown):
+            // Refused before money moved: an error is not stored, and a
+            // retry with the same key runs the handler again.
+            return fiber.NewError(fiber.StatusServiceUnavailable,
+                "payment processor unavailable, safe to retry")
+        case err != nil:
+            // The outcome is unknown. Store the answer so that a retry
+            // cannot charge again, and reconcile with the processor.
+            log.Printf("charge for %s unknown: %v", accountID(c), err)
+            return c.Status(fiber.StatusBadGateway).JSON(fiber.Map{
+                "error": "payment outcome unknown, do not retry",
+            })
         }
 
         // From here on the customer has paid. Never return an error, or
@@ -292,6 +313,7 @@ import (
 
     "github.com/gofiber/fiber/v3"
     "github.com/gofiber/fiber/v3/middleware/idempotency"
+    "github.com/valyala/fasthttp"
 )
 
 const (
@@ -386,6 +408,11 @@ func recordFingerprint(c fiber.Ctx) error {
 // replay it compares the stored fingerprint with this request's and
 // refuses a key that was used for something else.
 func checkFingerprint(c fiber.Ctx) error {
+    // Headers set so far come from earlier middleware such as CORS and
+    // must survive a refusal; everything after this is the replay's.
+    var upstream fasthttp.ResponseHeader
+    c.Response().Header.CopyTo(&upstream)
+
     err := c.Next()
     // Removed on every path, errors included, before the client sees it.
     stored := c.GetRespHeader(fingerprintHeader)
@@ -395,6 +422,7 @@ func checkFingerprint(c fiber.Ctx) error {
     }
     if stored != fingerprint(c) {
         c.Response().Reset()
+        upstream.CopyTo(&c.Response().Header)
         return fiber.NewError(fiber.StatusUnprocessableEntity,
             keyHeader+" was already used for a different request")
     }
@@ -467,7 +495,10 @@ middleware stores that header with the rest of the response. On a replay,
 reads the replayed header, compares it with the fingerprint of the request in
 front of it and answers `422` on a mismatch. The fingerprint and the response
 are one entry, written once, under the lock. The header is deleted before
-anything goes to the client.
+anything goes to the client. On a mismatch the replayed response is thrown
+away, but the headers that earlier middleware had set before the chain, such
+as a CORS `Access-Control-Allow-Origin`, are copied back first. Without them a
+browser client could not even read the `422`.
 
 `idempotency.IsFromCache` is what makes this possible: it reports whether the
 current response was replayed, and it is meant to be read from a middleware
@@ -637,9 +668,18 @@ is whether anything irreversible has happened yet.
 In `createOrderHandler`, a body that does not parse or an amount that is not
 positive returns an error. Nothing happened, the client can fix the request and
 retry with the same key. If the payment processor refuses the charge before
-money moves, the handler also returns an error, a `502` here, so that a retry
+money moves, the handler also returns an error, a `503` here, so that a retry
 once the processor is back runs the handler again. The test
 `TestErrorsAreNotStored` checks exactly that.
+
+Not every processor error is that clear, though. A timeout or a reset
+connection can arrive after the processor has charged the card, so the outcome
+is unknown. Returning an error there would let the retry charge again. The
+handler stores a `502` that tells the client not to retry, and the charge has to
+be reconciled with the processor before anyone tries again with a new key.
+`TestUnknownOutcomeIsStored` simulates a processor that charges and then loses
+its answer: the retry gets the stored `502`, and the card is charged once. Treat
+an error as retryable only when you know that nothing happened.
 
 After the charge, the rule flips. If saving the order fails, returning an error
 would leave nothing stored, and the client's retry would charge the card again.
@@ -655,7 +695,9 @@ handler returns. If the process dies between the charge and that write, nothing
 is stored, the lock expires, and the retry charges again. That is why payment
 processors accept an idempotency key of their own. Pass a key derived from the
 scope and the client's key down to the processor, and the processor refuses the
-second charge for the same operation.
+second charge for the same operation. With such a key, an unknown outcome also
+becomes safe to retry, because the processor answers the repeat with the
+original charge.
 
 ## What a Replay Contains
 
@@ -696,14 +738,20 @@ If you upgrade from v3.6, one more detail matters on the day of the deploy.
 Since v3.7.0, entries are stored under an `idempotency:` prefix, and the
 middleware documentation states that responses stored by an earlier version are
 not replayed after the upgrade. A client whose first attempt hit the old version
-and whose retry hits the new one runs the handler again. If you cannot live with
-that window, drain traffic from the endpoint during the deploy or deploy at a
-quiet hour.
+and whose retry hits the new one runs the handler again. That window is not the
+deploy itself but the old `Lifetime` after it, 30 minutes with the default:
+any operation first sent within one `Lifetime` before the switch can be retried
+against the new version. Draining traffic for the length of the deploy does not
+close it. The processor-level key from the previous section does, because the
+processor still recognizes the operation. Without one, either keep the endpoint
+closed to retries for a full `Lifetime` after the switch or accept the risk
+knowingly.
 
 ## Trying It
 
 Start the server with `go run .` and send the same order twice with the same
-key. This is the real output with the `Date` and `Content-Length` lines removed:
+key. This is the real output with the `Date` and `Content-Length` lines removed;
+order IDs are random and differ on every run:
 
 ```bash
 curl -i -X POST localhost:3000/v1/orders \
@@ -716,9 +764,9 @@ curl -i -X POST localhost:3000/v1/orders \
 ```text
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
-Location: /v1/orders/ord_1001
+Location: /v1/orders/ord_868265633747
 
-{"id":"ord_1001","account":"acct_alice","amount_cents":4200,"charge_id":"ch_1"}
+{"id":"ord_868265633747","account":"acct_alice","amount_cents":4200,"charge_id":"ch_1"}
 ```
 
 The second request is a replay, marked as such, with the same order:
@@ -726,10 +774,10 @@ The second request is a replay, marked as such, with the same order:
 ```text
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
-Location: /v1/orders/ord_1001
+Location: /v1/orders/ord_868265633747
 Idempotent-Replayed: true
 
-{"id":"ord_1001","account":"acct_alice","amount_cents":4200,"charge_id":"ch_1"}
+{"id":"ord_868265633747","account":"acct_alice","amount_cents":4200,"charge_id":"ch_1"}
 ```
 
 The same key with a different amount is refused, and Bob's request with Alice's
@@ -743,9 +791,9 @@ Content-Type: application/json; charset=utf-8
 
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
-Location: /v1/orders/ord_1002
+Location: /v1/orders/ord_518635343470
 
-{"id":"ord_1002","account":"acct_bob","amount_cents":4200,"charge_id":"ch_2"}
+{"id":"ord_518635343470","account":"acct_bob","amount_cents":4200,"charge_id":"ch_2"}
 ```
 
 A missing key and a key that is not a UUID both get a `400`:
@@ -890,8 +938,8 @@ func TestErrorsAreNotStored(t *testing.T) {
 
     e.pay.down.Store(true)
     resp, _ := e.post(t, "key-alice", testKey, orderJSON)
-    if resp.StatusCode != fiber.StatusBadGateway {
-        t.Fatalf("status %d, want 502", resp.StatusCode)
+    if resp.StatusCode != fiber.StatusServiceUnavailable {
+        t.Fatalf("status %d, want 503", resp.StatusCode)
     }
     if resp.Header.Get(fingerprintHeader) != "" {
         t.Fatal("fingerprint header leaked on an error")
@@ -901,6 +949,53 @@ func TestErrorsAreNotStored(t *testing.T) {
     resp, _ = e.post(t, "key-alice", testKey, orderJSON)
     if resp.StatusCode != fiber.StatusCreated {
         t.Fatalf("retry after outage: status %d, want 201", resp.StatusCode)
+    }
+}
+
+func TestUnknownOutcomeIsStored(t *testing.T) {
+    e := newEnv(t, nil, nil)
+    e.pay.lost.Store(true)
+    first, _ := e.post(t, "key-alice", testKey, orderJSON)
+    e.pay.lost.Store(false)
+    retry, _ := e.post(t, "key-alice", testKey, orderJSON)
+    if first.StatusCode != fiber.StatusBadGateway ||
+        retry.StatusCode != fiber.StatusBadGateway {
+        t.Fatalf("status %d then %d, want 502 twice",
+            first.StatusCode, retry.StatusCode)
+    }
+    if n := e.pay.charges.Load(); n != 1 {
+        t.Fatalf("%d charges, want 1", n)
+    }
+}
+
+func TestMismatchKeepsUpstreamHeaders(t *testing.T) {
+    app := fiber.New(fiber.Config{ErrorHandler: errorHandler})
+    app.Use(func(c fiber.Ctx) error {
+        c.Set(fiber.HeaderAccessControlAllowOrigin, "https://shop.example")
+        return c.Next()
+    })
+    chain := append(idempotent(nil, nil), func(c fiber.Ctx) error {
+        return c.Status(fiber.StatusCreated).SendString("created")
+    })
+    app.Post("/orders", chain[0], chain[1:]...)
+    e := &env{app: app}
+    for _, body := range []string{orderJSON, `{"amount_cents":9900}`} {
+        req := httptest.NewRequest(fiber.MethodPost, "/orders",
+            strings.NewReader(body))
+        req.Header.Set(keyHeader, testKey)
+        resp, err := e.app.Test(req)
+        if err != nil {
+            t.Fatal(err)
+        }
+        resp.Body.Close()
+        got := resp.Header.Get(fiber.HeaderAccessControlAllowOrigin)
+        if got != "https://shop.example" {
+            t.Fatalf("status %d: CORS header %q lost", resp.StatusCode, got)
+        }
+        if body != orderJSON &&
+            resp.StatusCode != fiber.StatusUnprocessableEntity {
+            t.Fatalf("status %d, want 422", resp.StatusCode)
+        }
     }
 }
 
