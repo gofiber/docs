@@ -7,34 +7,33 @@ description: "A retried POST can charge a card twice. How Fiber's idempotency mi
 ---
 
 A customer taps "Pay" on a train. The app sends `POST /v1/orders`, the server
-charges the card, writes the order and answers `201`. The answer never
-arrives, because the train went into a tunnel. The app waits, times out and
-does what every good HTTP client does with a request that may not have
-reached the server: it sends it again. The server has no idea it has seen
-this request before. It charges the card a second time.
+charges the card, writes the order and answers `201`. The answer never arrives,
+because the train went into a tunnel. The app waits, times out and does what
+every good HTTP client does with a request that may not have reached the server:
+it sends it again. The server has no idea it has seen this request before. It
+charges the card a second time.
 
-Retries are everywhere, and most of them are not in your code. Mobile SDKs
-retry on timeouts, service meshes retry on connection resets, job queues
-deliver a message again when a worker dies, and people press the button a
-second time when nothing seems to happen. For `GET` that is harmless. For a
-`POST` that moves money, sends an email or creates a ticket, it is a bug
-report waiting to happen. The usual fix is an idempotency key: the client
-picks a random value per operation and sends it with every attempt, and the
-server answers every repeat with the response of the first attempt instead of
-doing the work again.
+Retries are everywhere, and most of them are not in your code. Mobile SDKs retry
+on timeouts, service meshes retry on connection resets, job queues deliver a
+message again when a worker dies, and people press the button a second time when
+nothing seems to happen. For `GET` that is harmless. For a `POST` that moves
+money, sends an email or creates a ticket, it is a real bug. The usual fix is an
+idempotency key: the client picks a random value per operation and sends it with
+every attempt, and the server answers every repeat with the response of the
+first attempt instead of doing the work again.
 
 Fiber has shipped an [idempotency middleware](/middleware/idempotency) since
-v3.0.0. [Fiber v3.7.0](https://github.com/gofiber/fiber/releases/tag/v3.7.0)
-made it fit for an endpoint like this one: keys can be scoped to the caller
-with `KeyScope`, cookies are no longer replayed to whoever sends a key
-([#4791](https://github.com/gofiber/fiber/pull/4791)), and headers that
-earlier middleware sets on every request are no longer copied into the stored
-response ([#4834](https://github.com/gofiber/fiber/pull/4834)). This post
-builds the checkout endpoint from the story on top of it and spends most of
-its time on what the middleware deliberately leaves to you. Everything was
-built and tested against Fiber v3.7.0 with Go 1.26.11, the Redis storage
-driver v3.6.4, go-redis v9.23.0 and Redis 7.0. `KeyScope` needs Fiber v3.7.0
-or later, which needs Go 1.26.
+v2.42.0, and v3 carries it on. [Fiber
+v3.7.0](https://github.com/gofiber/fiber/releases/tag/v3.7.0) made it fit for an
+endpoint like this one: keys can be scoped to the caller with `KeyScope`,
+cookies are no longer replayed to whoever sends a key
+([#4791](https://github.com/gofiber/fiber/pull/4791)), and headers that earlier
+middleware sets on every request are no longer copied into the stored response
+([#4834](https://github.com/gofiber/fiber/pull/4834)). This post builds the
+checkout endpoint from the story on top of it and then goes through the parts
+the middleware leaves to you. Everything was built and tested against Fiber
+v3.7.0 with Go 1.26.11, the Redis storage driver v3.6.4, go-redis v9.23.0 and
+Redis 7.0. `KeyScope` needs Fiber v3.7.0 or later, which needs Go 1.26.
 
 <!-- truncate -->
 
@@ -43,40 +42,40 @@ or later, which needs Go 1.26.
 The core of it is short. The middleware reads a key from a request header,
 `X-Idempotency-Key` by default. A request without that header, or with a safe
 method such as `GET`, passes through untouched. The first request with a key
-takes a lock on it, runs the handler and, if the handler returns `nil`,
-stores the status, body and headers under the key for `Lifetime`, which
-defaults to 30 minutes. Every later request with the same key gets that
-stored response, and the handler does not run. A request that arrives while
-the first one is still running waits for the lock and then gets the stored
-response too. If the handler returns an error, nothing is stored, and the
-next request with that key runs the handler again.
+takes a lock on it, runs the handler and, if the handler returns `nil`, stores
+the status, body and headers under the key for `Lifetime`, which defaults to 30
+minutes. Every later request with the same key gets that stored response, and
+the handler does not run. A request that arrives while the first one is still
+running waits for the lock and then gets the stored response too. If the handler
+returns an error, nothing is stored, and the next request with that key runs the
+handler again.
 
-That last rule is the one I would tattoo on the inside of my eyelids, and the
-section on errors below is about it. The other thing to take in early is
-the list of things the middleware does not do. It does not require a key,
-it does not compare the request that comes with a stored key to the request
-that created it, and its default lock and storage live in the memory of one
-process. Each of those is a reasonable default for a library, and each of
+That last rule decides more than any option does, and it gets its own section
+below. Just as important is what the middleware does not do. It does not require
+a key, it does not compare the request that comes with a stored key to the
+request that created it, and its default lock and storage live in the memory of
+one process. Each of those is a reasonable default for a library, and each of
 them is a gap in a payment endpoint.
 
 There is a standard for this, though not a finished one. The IETF HTTP API
-working group has an
-[Idempotency-Key header draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/)
-that names the header `Idempotency-Key` and suggests `400` when a required
-key is missing, `422` when a key is reused for a different payload and `409`
-when a retry arrives while the original request is still being processed.
-[Stripe's API](https://docs.stripe.com/api/idempotent_requests) uses the same
-header name, and [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Idempotency-Key)
-documents the same status codes. I followed those conventions below, because
-the clients you care about probably already speak them.
+working group has an [Idempotency-Key header
+draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/)
+that names the header `Idempotency-Key` and suggests `400` when a required key
+is missing, `422` when a key is reused for a different payload and `409` when a
+retry arrives while the original request is still being processed. [Stripe's
+API](https://docs.stripe.com/api/idempotent_requests) uses the same header name,
+and
+[MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Idempotency-Key)
+documents the same status codes. I followed those conventions below, because the
+clients you care about probably already speak them.
 
 ## The Checkout Endpoint
 
-The example is one endpoint, `POST /v1/orders`, behind API key
-authentication. A fake payment processor stands in for the real one; it
-sleeps for 300 milliseconds and counts every charge, which makes double
-charges easy to see. Orders live in a map. The idempotency setup lives in a
-function of its own, `idempotent`, which comes right after this file:
+The example is one endpoint, `POST /v1/orders`, behind API key authentication. A
+fake payment processor stands in for the real one; it sleeps for 300
+milliseconds and counts every charge, which makes double charges easy to see.
+Orders live in a map. The idempotency setup lives in a function of its own,
+`idempotent`, which comes right after this file:
 
 ```go title="main.go"
 package main
@@ -179,8 +178,12 @@ func createOrderHandler(pay *payments, store *orderStore) fiber.Handler {
         }
 
         // Nothing has happened yet: an error here is not stored, and a
-        // retry with the same key runs the handler again.
-        chargeID, err := pay.Charge(c, accountID(c), in.Cents)
+        // retry with the same key runs the handler again. Fiber's Ctx is
+        // never canceled, so the call gets a deadline of its own, well
+        // below the lock TTL.
+        ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+        defer cancel()
+        chargeID, err := pay.Charge(ctx, accountID(c), in.Cents)
         if err != nil {
             return fiber.NewError(fiber.StatusBadGateway,
                 "payment failed, safe to retry")
@@ -270,17 +273,14 @@ func main() {
 }
 ```
 
-A few choices in there matter later. Authentication runs before anything
-that has to do with idempotency, because the key will be scoped to the
-account. The route gets its handlers as a chain, and Fiber runs them in the
-order given, so the order handler has to come last. `REDIS_URL` switches the
-storage and the lock from process memory to Redis, which is the subject of
-its own section.
+Authentication runs before anything that has to do with idempotency, because the
+key will be scoped to the account. `REDIS_URL` switches the storage and the lock
+from process memory to Redis, which gets a section of its own.
 
 ## Closing the Gaps
 
-Here is the second file. It wraps the middleware in four handlers, and each
-of them answers one of the questions the middleware leaves open:
+The second file configures the middleware and puts three small handlers around
+it. The next four sections go through it piece by piece:
 
 ```go title="idempotency.go"
 package main
@@ -386,13 +386,12 @@ func recordFingerprint(c fiber.Ctx) error {
 // replay it compares the stored fingerprint with this request's and
 // refuses a key that was used for something else.
 func checkFingerprint(c fiber.Ctx) error {
-    if err := c.Next(); err != nil {
-        return err
-    }
+    err := c.Next()
+    // Removed on every path, errors included, before the client sees it.
     stored := c.GetRespHeader(fingerprintHeader)
     c.Response().Header.Del(fingerprintHeader)
-    if !idempotency.IsFromCache(c) {
-        return nil
+    if err != nil || !idempotency.IsFromCache(c) {
+        return err
     }
     if stored != fingerprint(c) {
         c.Response().Reset()
@@ -408,49 +407,47 @@ func checkFingerprint(c fiber.Ctx) error {
 
 The default header is `X-Idempotency-Key`. A client that follows the draft or
 has been talking to Stripe sends `Idempotency-Key`, and the default
-configuration does not look at that header at all. Nothing fails. The
-request simply has no key as far as the middleware is concerned, so it runs
-the handler every time. I checked this with the default configuration: two
-requests with the same `Idempotency-Key` ran the handler twice. That is the
-worst kind of misconfiguration, the kind that passes every test you did not
-write. Pick one name, set `KeyHeader` to it and document it.
+configuration does not look at that header at all. Nothing fails. The request
+simply has no key as far as the middleware is concerned, so it runs the handler
+every time. I checked this with the default configuration: two requests with the
+same `Idempotency-Key` ran the handler twice. Nothing in the logs points at it.
+Pick one name, set `KeyHeader` to it and document it.
 
 ### Requiring a Key
 
-Because a request without a key passes through, the protection is opt-in
-for every single client. For a payment endpoint I want the opposite, so
-`requireKey` answers `400` when the header is missing. It runs first in the
-chain, before anything is parsed or locked.
+Because a request without a key passes through, the protection is opt-in for
+every single client. For a payment endpoint I want the opposite, so `requireKey`
+answers `400` when the header is missing. It runs first in the chain, before
+anything is parsed or locked.
 
-The validator deserves a look too. The default `KeyHeaderValidate` checks
-only that the key is 36 characters long, and when it fails it returns a
-plain error, which the default error handler turns into a `500` with the
-text `invalid idempotency key: invalid length: 5 != 36`. A client error
-reported as a server error ends up on the wrong dashboard. `validateKey`
-checks the canonical UUID format and returns a `*fiber.Error`, so the client
-gets a `400` it can act on. A UUID check says nothing about how random the
-key is, by the way. The middleware documentation is explicit that a stored
-key works for whoever sends it, so clients have to draw keys from a secure
-random source and never build them from counters or user IDs.
+The validator deserves a look too. The default `KeyHeaderValidate` checks only
+that the key is 36 characters long, and when it fails it returns a plain error,
+which the default error handler turns into a `500` with the text `invalid
+idempotency key: invalid length: 5 != 36`. A client error reported as a server
+error ends up on the wrong dashboard. `validateKey` checks the canonical UUID
+format and returns a `*fiber.Error`, so the client gets a `400` it can act on. A
+UUID check says nothing about how random the key is, by the way. The middleware
+documentation is explicit that a stored key works for whoever sends it, so
+clients have to draw keys from a secure random source and never build them from
+counters or user IDs.
 
 ### One Account's Key Is Not Another's
 
-Before v3.7.0, the key alone identified a stored response. If two accounts
-sent the same key, the second one got the first one's response, here
-including the other customer's order ID and charge ID. With random UUIDs an
-accidental collision is not the worry; a buggy client that hardcodes a key,
-or someone who learns a key from a log line, is.
+Before v3.7.0, the key alone identified a stored response. If two accounts sent
+the same key, the second one got the first one's response, here including the
+other customer's order ID and charge ID. With random UUIDs an accidental
+collision is not the worry; a buggy client that hardcodes a key, or someone who
+learns a key from a log line, is.
 
-`KeyScope` fixes that. It returns a string that identifies the caller, and
-the middleware stores, replays and locks per scope and key together. The
-scope and key are hashed into the storage key, so account IDs do not show up
-in Redis. In the test at the end, Alice and Bob send the same key and each
-gets their own order, with two charges. Two details are easy to miss. The
-middleware that sets the account has to run before the idempotency
-middleware, or every request lands in the empty scope. And every request
-for which `KeyScope` returns the same string shares a scope, the empty
-string included, so a route without authentication should not rely on
-`KeyScope` at all.
+`KeyScope` fixes that. It returns a string that identifies the caller, and the
+middleware stores, replays and locks per scope and key together. The scope and
+key are hashed into the storage key, so account IDs do not show up in Redis. In
+the test at the end, Alice and Bob send the same key and each gets their own
+order, with two charges. Two details are easy to miss. The middleware that sets
+the account has to run before the idempotency middleware, or every request lands
+in the empty scope. And every request for which `KeyScope` returns the same
+string shares a scope, the empty string included, so a route without
+authentication should not rely on `KeyScope` at all.
 
 ### The Same Key for a Different Request
 
@@ -459,52 +456,51 @@ order, by mistake or because a developer copied a request in a test tool, it
 gets the response of the old order with a `201` and believes the new one was
 placed. The draft and Stripe both refuse such a request instead.
 
-The fingerprint is a SHA-256 of the method, path and body. The interesting
-part is where it is stored. A tempting design keeps fingerprints in a
-separate storage entry, but then there are two entries that can disagree,
-and two concurrent first requests can both pass the check. Instead,
-`recordFingerprint` runs after the idempotency middleware, which means only
-when the handler is about to run for real, and puts the fingerprint into a
-response header. The middleware stores that header with the rest of the
-response. On a replay, `checkFingerprint`, which wraps the idempotency
-middleware from the outside, reads the replayed header, compares it with the
-fingerprint of the request in front of it and answers `422` on a mismatch.
-The fingerprint and the response are one entry, written once, under the
-lock. The header is deleted before anything goes to the client.
+The fingerprint is a SHA-256 of the method, path and body. The interesting part
+is where it is stored. A tempting design keeps fingerprints in a separate
+storage entry, but then there are two entries that can disagree, and two
+concurrent first requests can both pass the check. Instead, `recordFingerprint`
+runs after the idempotency middleware, which means only when the handler is
+about to run for real, and puts the fingerprint into a response header. The
+middleware stores that header with the rest of the response. On a replay,
+`checkFingerprint`, which wraps the idempotency middleware from the outside,
+reads the replayed header, compares it with the fingerprint of the request in
+front of it and answers `422` on a mismatch. The fingerprint and the response
+are one entry, written once, under the lock. The header is deleted before
+anything goes to the client.
 
-`idempotency.IsFromCache` is what makes this possible: it reports whether
-the current response was replayed, and it is meant to be read from a
-middleware registered before the idempotency middleware, after `c.Next()`
-returns. I also use it to set `Idempotent-Replayed: true` on replays, which
-is the header Stripe's
-[error handling guide](https://docs.stripe.com/error-low-level) tells
-clients to look for. It costs nothing and helps a lot when someone is
-reading client logs.
+`idempotency.IsFromCache` is what makes this possible: it reports whether the
+current response was replayed, and it is meant to be read from a middleware
+registered before the idempotency middleware, after `c.Next()` returns. I also
+use it to set `Idempotent-Replayed: true` on replays, which is the header
+Stripe's [error handling guide](https://docs.stripe.com/error-low-level) tells
+clients to look for. It helps whenever someone has to read client logs.
+`idempotency.WasPutToCache` is the counterpart for the other direction; it
+reports whether the current response was stored, which makes a good metric.
 
-The trade-off is that the fingerprint is computed from raw bytes. A client
-that sends the same JSON with its keys in a different order gets a `422`.
-Real retry logic resends the same bytes, so I have not seen that matter, but
-if your clients rebuild the request on every attempt, fingerprint the bound
-struct instead of the body.
+The trade-off is that the fingerprint is computed from raw bytes. A client that
+sends the same JSON with its keys in a different order gets a `422`. Real retry
+logic resends the same bytes, so I have not seen that matter, but if your
+clients rebuild the request on every attempt, fingerprint the bound struct
+instead of the body.
 
 ## More Than One Instance
 
-The default lock is a mutex map in one process, and the default storage is
-an in-memory store in that same process. Run two instances behind a load
-balancer and both are wrong. I started the example twice, on two ports,
-without `REDIS_URL`, and sent three requests with the same key at the same
-time, two to the first instance and one to the second. All three got a
-`201`. The first instance charged once, because its own lock made its second
-request wait and replay. The second instance charged again. Two charges for
-one order.
+The default lock is a mutex map in one process, and the default storage is an
+in-memory store in that same process. Run two instances behind a load balancer
+and both are wrong. I started the example twice, on two ports, without
+`REDIS_URL`, and sent three requests with the same key at the same time, two to
+the first instance and one to the second. All three got a `201`. The first
+instance charged once, because its own lock made its second request wait and
+replay. The second instance charged again. Two charges for one order.
 
-Pointing both instances at the same Redis storage is not enough on its own.
-In a test with a shared Redis storage and the default lock, two concurrent
-requests on two instances both ran the handler, because each saw an empty
-storage before either had written its response. The lock has to be shared
-as well. Fiber's `Locker` interface has two methods, `Lock(key) error` and
-`Unlock(key) error`, and `Lock` has to block until the caller holds the key.
-Here is an implementation on Redis with `SET NX`:
+Pointing both instances at the same Redis storage is not enough on its own. In a
+test with a shared Redis storage and the default lock, two concurrent requests
+on two instances both ran the handler, because each saw an empty storage before
+either had written its response. The lock has to be shared as well. Fiber's
+`Locker` interface has two methods, `Lock(key) error` and `Unlock(key) error`,
+and `Lock` has to block until the caller holds the key. Here is an
+implementation on Redis with `SET NX`:
 
 ```go title="redislock.go"
 package main
@@ -526,7 +522,10 @@ var errKeyInUse = fiber.NewError(fiber.StatusConflict,
     "a request with this Idempotency-Key is still in progress")
 
 // unlockScript deletes the lock only if it still holds our token, so a
-// request whose lock expired cannot release somebody else's.
+// request whose lock expired cannot release one that another process
+// took over. Within one process, tokens is keyed by lock name only,
+// because Unlock gets nothing else; keep the TTL above the slowest
+// handler so that case never arises.
 var unlockScript = redis.NewScript(`
 if redis.call("GET", KEYS[1]) == ARGV[1] then
     return redis.call("DEL", KEYS[1])
@@ -591,107 +590,120 @@ func (l *redisLocker) Unlock(key string) error {
 }
 ```
 
-With `REDIS_URL` set on both instances, the same three requests produced
-one charge. The first request to arrive took the lock, the other two waited
-on it and then got the stored response, all with the same order ID.
+With `REDIS_URL` set on both instances, the same three requests produced one
+charge. The first request to arrive took the lock, the other two waited on it
+and then got the stored response, all with the same order ID.
 
-The design has limits that I would rather spell out than discover in an
-incident review. The lock expires after `ttl`, 30 seconds here, so a crashed
-instance cannot block a key forever. The price is that a handler which runs
-longer than that loses its lock without noticing, and a retry on another
-instance can run the handler a second time. Set the TTL well above your
-slowest payment call, and put a timeout on that call so it cannot run past
-it. The `tokens` map is keyed by lock name because `Unlock` only gets the
-key, which is fine as long as the lock has not expired; after an expiry the
-guarantees are gone anyway. Last, this is a lock on a single Redis server. If
-that server fails over and the replica has not received the lock yet, two
-requests can hold the same key. For that case the payment processor's own
-idempotency support is the backstop; more on that at the end.
+The design has limits. The lock expires after `ttl`, 30 seconds here, so a
+crashed instance cannot block a key forever. The price is that a handler which
+runs longer than that loses its lock without noticing, and a retry on another
+instance can run the handler a second time. Set the TTL well above your slowest
+payment call, and give that call a deadline below it. The handler does that with
+`context.WithTimeout`, because Fiber's `Ctx` is never canceled on its own. The
+`tokens` map is keyed by lock name because `Unlock` only gets the key, which
+holds up only as long as no lock expires. Last, this is a lock on a single Redis
+server. If that server fails over and the replica has not received the lock yet,
+two requests can hold the same key. For that case the payment processor's own
+idempotency support is the backstop; more on that below.
 
-The wait is bounded too. The built-in lock in v3.7.0 waits for as long as
-the first request takes. `redisLocker` gives up after five seconds and
-returns a `*fiber.Error` with `409 Conflict`, which the middleware passes on
-wrapped in its own error, and which the error handler finds with
-`errors.As`. That matches what the draft suggests for a retry that overlaps
-the original, and the client can try again a little later. The test at the
-end checks it with a one-second charge and a 100-millisecond wait.
+Redis itself can fail too. If the lookup or the lock fails, the middleware
+returns an error and the request gets a `500` without running the handler, which
+is the safe direction. If the write after the handler fails, the client gets a
+`500` for an order that was paid, and its retry runs the handler again. Watch
+the error rate on that write, and treat a Redis outage as an incident for this
+endpoint, not as a cache miss.
+
+The wait is bounded too. The built-in lock in v3.7.0 waits for as long as the
+first request takes. `redisLocker` gives up after five seconds and returns a
+`*fiber.Error` with `409 Conflict`, which the middleware passes on wrapped in
+its own error, and which the error handler finds with `errors.As`. That matches
+what the draft suggests for a retry that overlaps the original, and the client
+can try again a little later. The test at the end checks it with a one-second
+charge and a 100-millisecond wait.
 
 ## Errors Are Retryable, Responses Are Final
 
-Back to the rule from the start: a handler that returns an error stores
-nothing, and a handler that writes a response and returns `nil` stores
-whatever it wrote, whatever the status code. I wrote a probe handler that
-sets `500` with `c.Status(500).SendString(...)` and returns `nil`: the retry
-got the same `500` from storage, and the handler ran once. Stripe works the
-same way, storing a `500` and replaying it, while not storing errors from
-before the work began, such as validation failures.
+A handler that writes a response and returns `nil` has its response stored
+whatever the status code. I wrote a probe handler that sets `500` with
+`c.Status(500).SendString(...)` and returns `nil`: the retry got the same `500`
+from storage, and the handler ran once. Stripe works the same way, storing a
+`500` and replaying it, while not storing errors from before the work began,
+such as validation failures.
 
 That turns the choice between `return err` and `return c.Status(...)` into a
-decision you make on purpose in every branch of the handler. The question to
-ask is whether anything irreversible has happened yet.
+decision you make on purpose in every branch of the handler. The question to ask
+is whether anything irreversible has happened yet.
 
 In `createOrderHandler`, a body that does not parse or an amount that is not
-positive returns an error. Nothing happened, the client can fix the request
-and retry with the same key. If the payment processor refuses the charge
-before money moves, the handler also returns an error, a `502` here, so that
-a retry once the processor is back runs the handler again. The test
+positive returns an error. Nothing happened, the client can fix the request and
+retry with the same key. If the payment processor refuses the charge before
+money moves, the handler also returns an error, a `502` here, so that a retry
+once the processor is back runs the handler again. The test
 `TestErrorsAreNotStored` checks exactly that.
 
-After the charge, the rule flips. If saving the order fails, returning an
-error would leave nothing stored, and the client's retry would charge the
-card again. So the handler logs the failure and answers `202` with the
-charge ID and a status that says the order is pending, which is stored and
-replayed. In a real system something has to pick that order up later,
-usually from the processor's records or an outbox. What matters here is that
-every retry gets the same answer and the card is charged once, which is what
-`TestPaidButNotSavedIsStored` checks.
+After the charge, the rule flips. If saving the order fails, returning an error
+would leave nothing stored, and the client's retry would charge the card again.
+So the handler logs the failure and answers `202` with the charge ID and a
+status that says the order is pending, which is stored and replayed. In a real
+system something has to pick that order up later, usually from the processor's
+records or an outbox. What matters here is that every retry gets the same answer
+and the card is charged once, which is what `TestPaidButNotSavedIsStored`
+checks.
 
-One gap remains that no middleware can close. The response is stored after
-the handler returns. If the process dies between the charge and that write,
-nothing is stored, the lock expires, and the retry charges again. That is
-why payment processors accept an idempotency key of their own. Pass a key
-derived from the scope and the client's key down to the processor, and a
-second charge for the same operation becomes the processor's problem, not
-your customer's.
+One gap remains that no middleware can close. The response is stored after the
+handler returns. If the process dies between the charge and that write, nothing
+is stored, the lock expires, and the retry charges again. That is why payment
+processors accept an idempotency key of their own. Pass a key derived from the
+scope and the client's key down to the processor, and the processor refuses the
+second charge for the same operation.
 
 ## What a Replay Contains
 
 A replay sends the stored status, body and headers, and v3.7.0 changed which
 headers are part of that. `Set-Cookie` is no longer stored unless
 `KeepResponseHeaders` names it, so a session cookie set for the first client
-does not end up with whoever sends the key next. Header lines that were
-already on the response before the handler ran, with the same value, are no
-longer stored either. Middleware registered before the idempotency
-middleware runs on every request, so its headers are fresh on every replay.
-I checked this with the request ID middleware in front and a handler that
-set a cookie: the first response had a cookie and one request ID, the replay
-had no cookie and a different request ID. That is the order to aim for.
-CORS, request IDs and security headers go before the idempotency middleware,
-and anything after it is replayed as it was.
+does not end up with whoever sends the key next. Header lines that were already
+on the response before the handler ran, with the same value, are no longer
+stored either. Middleware registered before the idempotency middleware runs on
+every request, so its headers are fresh on every replay. I checked this with the
+request ID middleware in front and a handler that set a cookie: the first
+response had a cookie and one request ID, the replay had no cookie and a
+different request ID. That is the order to aim for. CORS, request IDs and
+security headers go before the idempotency middleware, and anything after it is
+replayed as it was.
 
 Two more things end up in Redis that you might not expect. The full response
-body is stored, so whatever your order response contains sits in Redis for
-the whole `Lifetime`. I set it to 24 hours, the window Stripe documents, so a
-client that retries after a long outage still gets its answer; the default
-30 minutes is short for mobile clients. That is also 24 hours of bodies to
-keep, so keep the response small. And streamed responses without a known
-length, such as `SendStreamWriter`, are not stored at all. The next request
-with that key runs the handler again, so keep streams out of endpoints that
-need this protection.
+body is stored, so whatever your order response contains sits in Redis for the
+whole `Lifetime`. I set it to 24 hours, the window Stripe documents, so a client
+that retries after a long outage still gets its answer; the default 30 minutes
+is short for mobile clients. That is also 24 hours of bodies to keep, so keep
+the response small. A retry that arrives after the `Lifetime` runs the handler
+again, so it is part of your API contract: clients should create one key per
+operation, keep it with the pending operation (also across an app restart) and
+stop retrying with it well before the window ends.
+
+If several apps share one Redis, mind the keyspace. Scoped and unscoped entries
+live side by side under the same prefix, so the middleware documentation
+recommends a storage of its own for an instance with `KeyScope`, or the same
+`KeyScope` on every instance that shares it.
+
+Streamed responses without a known length, such as `SendStreamWriter`, are not
+stored at all, nor are streams longer than 1 MiB. The next request with that key
+runs the handler again, so keep streams out of endpoints that need this
+protection.
 
 If you upgrade from v3.6, one more detail matters on the day of the deploy.
 Since v3.7.0, entries are stored under an `idempotency:` prefix, and the
-middleware documentation states that responses stored by an earlier version
-are not replayed after the upgrade. A client whose first attempt hit the old
-version and whose retry hits the new one runs the handler again. If you
-cannot live with that window, drain traffic from the endpoint during the
-deploy or deploy at a quiet hour.
+middleware documentation states that responses stored by an earlier version are
+not replayed after the upgrade. A client whose first attempt hit the old version
+and whose retry hits the new one runs the handler again. If you cannot live with
+that window, drain traffic from the endpoint during the deploy or deploy at a
+quiet hour.
 
 ## Trying It
 
-Start the server with `go run .` and send the same order twice with the
-same key. This is the real output with the `Date` and `Content-Length`
-lines removed:
+Start the server with `go run .` and send the same order twice with the same
+key. This is the real output with the `Date` and `Content-Length` lines removed:
 
 ```bash
 curl -i -X POST localhost:3000/v1/orders \
@@ -720,8 +732,8 @@ Idempotent-Replayed: true
 {"id":"ord_1001","account":"acct_alice","amount_cents":4200,"charge_id":"ch_1"}
 ```
 
-The same key with a different amount is refused, and Bob's request with
-Alice's key creates an order of his own:
+The same key with a different amount is refused, and Bob's request with Alice's
+key creates an order of his own:
 
 ```text
 HTTP/1.1 422 Unprocessable Entity
@@ -750,14 +762,14 @@ Content-Type: application/json; charset=utf-8
 {"error":"Idempotency-Key must be a UUID"}
 ```
 
-`curl localhost:3000/stats` then reports `{"charges":2}`: one for Alice and
-one for Bob.
+`curl localhost:3000/stats` then reports `{"charges":2}`: one for Alice and one
+for Bob.
 
 ## Pin It Down in a Test
 
 The tests run the app in process with `app.Test`, and the two that need Redis
-use [miniredis](https://github.com/alicebob/miniredis) v2.41.0, so they need
-no server:
+use miniredis v2.41.0, an in-process Redis for tests, so they need no
+server:
 
 ```go title="orders_test.go"
 package main
@@ -881,6 +893,9 @@ func TestErrorsAreNotStored(t *testing.T) {
     if resp.StatusCode != fiber.StatusBadGateway {
         t.Fatalf("status %d, want 502", resp.StatusCode)
     }
+    if resp.Header.Get(fingerprintHeader) != "" {
+        t.Fatal("fingerprint header leaked on an error")
+    }
 
     e.pay.down.Store(false)
     resp, _ = e.post(t, "key-alice", testKey, orderJSON)
@@ -970,7 +985,13 @@ func TestLockWaitIsBounded(t *testing.T) {
             t.Error(err)
         }
     }()
-    time.Sleep(200 * time.Millisecond) // let the first request take the lock
+    // Wait until the first request holds the lock.
+    for deadline := time.Now().Add(time.Second); len(mr.Keys()) == 0; {
+        if time.Now().After(deadline) {
+            t.Fatal("first request never took the lock")
+        }
+        time.Sleep(10 * time.Millisecond)
+    }
     resp, _ := e.post(t, "key-alice", testKey, orderJSON)
     <-done
     if resp.StatusCode != fiber.StatusConflict {
@@ -979,13 +1000,12 @@ func TestLockWaitIsBounded(t *testing.T) {
 }
 ```
 
-`TestTwoInstances` is the one I would keep at any cost. It builds two apps
-that share nothing but Redis, as two pods would, and fails if anybody swaps
-the Redis lock for the default one. `TestConcurrentDuplicates` covers the
-single-process case, and the remaining tests pin down the error rules, so a
-refactor that turns a `c.Status(...)` into a `return err` after the charge
-fails in CI. All tests passed with `-race`. To try the whole thing, put the
-four files into an empty directory:
+`TestTwoInstances` is the most important one. It builds two apps that share
+nothing but Redis and fails if anybody swaps the Redis lock for the default one.
+`TestConcurrentDuplicates` covers the single-process case, and the remaining
+tests pin down the error rules, so a refactor that turns a `c.Status(...)` into
+a `return err` after the charge fails in CI. All tests passed with `-race`. To
+try the whole thing, put the four files into an empty directory:
 
 ```bash
 go mod init example.com/orders
@@ -999,31 +1019,27 @@ REDIS_URL=redis://localhost:6379/0 go run .
 
 ## When Not to Use It
 
-Not every endpoint needs keys. `PUT` and `DELETE` are idempotent by
-definition when they are implemented as such, and the default `Next` already
-lets them through. A `PUT /v1/orders/{id}` with a client-chosen ID and a
-unique constraint in the database is often the better design: the database
-enforces the rule in the same transaction as the write, and there is nothing
-to store, lock or expire. I would use the middleware where the server
-chooses the ID, where the operation calls something outside your database,
-like a payment processor or an email service, or where you cannot change the
-API that clients already use.
+Not every endpoint needs keys. `PUT` and `DELETE` are idempotent by definition
+when they are implemented as such, although the middleware still handles them by
+default, since its default `Next` skips only safe methods. A
+`PUT /v1/orders/{id}` with a client-chosen ID and a unique constraint in the database
+is often the better design: the database enforces the rule in the same
+transaction as the write, and there is nothing to store, lock or expire. I would
+use the middleware where the server chooses the ID, where the operation calls
+something outside your database, like a payment processor or an email service,
+or where you cannot change the API that clients already use.
 
-I would also not wrap every route in it by default. Each protected request
-costs a lock round trip and a storage write, and each stored response is
-data you keep around. Put it on the routes where running twice costs money
-or trust.
+I would also not wrap every route in it by default. Each protected request costs
+a lock round trip and a storage write, and each stored response is data you keep
+around. Put it on the routes where running twice costs money or trust.
 
 ## Wrapping Up
 
-The idempotency middleware turns retries of a `POST` into replays of the
-first response, and since v3.7.0 it scopes keys per caller and keeps cookies
-and per-request headers out of what it replays. The rest is yours: set the
-header name clients actually send, require and validate the key, refuse a key
-that comes with a different request, share both the lock and the storage
-across instances, and decide in every branch of the handler whether a
-failure is retryable. Return an error before the irreversible step, write a
-response after it.
+Since v3.7.0 the idempotency middleware is a good base for retry-safe `POST`
+endpoints, but the defaults are written for a single process and a cooperative
+client. Share the lock as well as the storage, refuse reused keys, and look at
+every `return err` in the handler: before the irreversible step it is right,
+after it, write a response instead.
 
 ## Internal References
 
