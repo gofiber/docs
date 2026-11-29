@@ -53,3 +53,7 @@ hostauthorization
 genieacs
 missingkey
 modernc
+alicebob
+miniredis
+redislock
+redisstore
