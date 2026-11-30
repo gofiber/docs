@@ -67,9 +67,10 @@ when `Sec-Fetch-Site` is `same-origin` or `none`, when the request carries
 neither header, when an older browser sends only `Origin` and its host equals
 the `Host` header, or when `Origin` is in `TrustedOrigins`. Everything else goes
 to `ErrorHandler` with `csrf.ErrCrossOriginRequest`. A request without either
-header passes on purpose: it is either same-origin from a very old browser or
-not a browser at all, so `curl` scripts, mobile apps and webhook senders keep
-working without configuration.
+header passes on purpose: the check assumes it is same-origin or not a browser
+at all, so `curl` scripts, mobile apps and webhook senders keep working without
+configuration. A very old browser that sends no `Origin` on a form `POST`
+passes the same way, even when the form sits on another site.
 
 ## SameSite Cookies Trust Your Sibling Subdomains
 
@@ -259,10 +260,11 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST \
 This has two costs. `c.Endpoint()` scans the remaining routes in the request's
 tree bucket, a second router lookup. `Next` returns early for anything but
 `POST`, yet every `POST`, including those to `/api/notes`, still pays for it.
-If that matters, attach the middleware only to the groups that need it, such as
-`/api`, and keep the callback outside them. And route names are not unique in
-Fiber: a second route someone else names `oidc.callback` is silently exempt as
-well, so treat the name like a security setting and make it distinctive.
+If that matters, attach the middleware only to the routes that need it, here
+everything under `/api` and `POST /notes`, and leave the callback out. And
+route names are not unique in Fiber: a second route someone else names
+`oidc.callback` is silently exempt as well, so treat the name like a security
+setting and make it distinctive.
 
 An exempted route has to protect itself. For OIDC that is the `state`
 parameter, compared with the value you stored before redirecting to the

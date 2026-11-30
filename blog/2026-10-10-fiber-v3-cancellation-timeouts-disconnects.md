@@ -169,14 +169,18 @@ under load, those orphaned goroutines are precisely the work you wanted to
 avoid.
 
 `timeout.New` wraps a final handler, so it goes on the route, not into
-`app.Use`, and the wrapped handler must not call `c.Next()`. Any error for which
-`errors.Is(err, context.DeadlineExceeded)` is true is turned into the timeout
-response too, and that includes errors that wrap it, so a driver that propagates
-the context error needs no configuration. `Config.Errors` is only for a distinct
-timeout error that does not wrap `context.DeadlineExceeded`, for example a
-driver's own query-timeout error. The default `408` response is built by the
-middleware itself and does not pass through your error handler; if you need your
-usual JSON error format, set `Config.OnTimeout`.
+`app.Use`, and the wrapped handler must not call `c.Next()`. A handler that
+returns an error for which `errors.Is(err, context.DeadlineExceeded)` is true
+gets a `408` too, and that includes errors that wrap it, so a driver that
+propagates the context error needs no configuration. `Config.Errors` is only for
+a distinct timeout error that does not wrap `context.DeadlineExceeded`, for
+example a driver's own query-timeout error. A timeout error the handler returns,
+say from a shorter deadline of its own, becomes `fiber.ErrRequestTimeout` and
+goes through your error handler like any other error. When the middleware's
+deadline fires while the handler is still running, the middleware builds the
+default `408` itself and your error handler never sees it. `Config.OnTimeout`
+is called on both paths, so set it if you need your usual JSON error format
+everywhere.
 
 Pick the number from the outside in: the deadline should end before your load
 balancer or proxy gives up on the request, otherwise the proxy returns its own
@@ -218,6 +222,8 @@ func streamHandler(shutdown context.Context) sse.Handler {
             return stream.Event(sse.Event{Name: "done", Data: "ok"})
         case errors.Is(err, errUnknownDocument):
             return stream.Event(sse.Event{Name: "failed", Data: "unknown document"})
+        case errors.Is(err, context.DeadlineExceeded):
+            return stream.Event(sse.Event{Name: "failed", Data: "summary took too long"})
         case shutdown.Err() != nil:
             return stream.Event(sse.Event{Name: "restarting", Data: "server restarting, try again"})
         default:
@@ -389,11 +395,14 @@ In the browser, `EventSource` reconnects automatically when a stream ends, which
 is what you want after a restart and not after a finished summary. Close the
 `EventSource` when the `done` event arrives, or every completed summary turns
 into a new request that generates it again. Call `close()` on `failed` too,
-which the example sends for errors a retry cannot fix, such as an unknown
-document, or the browser requests the missing document again and again. Only
-`restarting` is meant to be followed by a reconnect. The example also avoids the
-name `error` on purpose: `EventSource` fires its own `error` event when the
-connection drops, and a listener for `error` would get both.
+which the example sends for errors a retry cannot fix: an unknown document, or a
+summary that hit the one-minute cap. Without it, the browser keeps repeating a
+request that cannot succeed. That is also why the handler turns the expired cap
+into an event instead of returning the error: a stream that just ends looks like
+a dropped connection, and the browser reconnects. Only `restarting` is meant to
+be followed by a reconnect. The example also avoids the name `error` on purpose:
+`EventSource` fires its own `error` event when the connection drops, and a
+listener for `error` would get both.
 
 ## When the Work Should Outlive the Request
 
@@ -420,7 +429,7 @@ program.
 <!-- markdownlint-disable MD013 -->
 
 <details>
-<summary>main.go (137 lines)</summary>
+<summary>main.go (139 lines)</summary>
 
 ```go
 package main
@@ -512,6 +521,8 @@ func streamHandler(shutdown context.Context) sse.Handler {
             return stream.Event(sse.Event{Name: "done", Data: "ok"})
         case errors.Is(err, errUnknownDocument):
             return stream.Event(sse.Event{Name: "failed", Data: "unknown document"})
+        case errors.Is(err, context.DeadlineExceeded):
+            return stream.Event(sse.Event{Name: "failed", Data: "summary took too long"})
         case shutdown.Err() != nil:
             return stream.Event(sse.Event{Name: "restarting", Data: "server restarting, try again"})
         default:

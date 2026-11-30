@@ -341,9 +341,13 @@ deny-by-default branch and return `403`, and the test would tell you.
 
 Routes changed after start with `RebuildTree` and the `RemoveRoute` family,
 which the routing guide recommends only for development, never pass through
-`checkPolicies`. The middleware still denies a new route until the table has an
-entry, but the table is a plain map: if it changes at runtime too, guard it with
-a lock or swap it atomically.
+`checkPolicies`. The middleware denies a new route only while its name is
+missing from the table. A route added at runtime under the name `health` gets
+the public rule, and in my test an anonymous request to it got `200`. Running
+`checkPolicies` again reports the shared name, but its `app.Handler()` call has
+already made the route live, so check the name before you register the route.
+If the table changes at runtime too, it is a plain map: guard it with a lock or
+swap it atomically.
 
 ## Requests That Never Reach an Endpoint
 

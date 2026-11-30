@@ -245,8 +245,12 @@ Rendering under the lock keeps update order and sequence numbers in agreement.
 The ticket partial took about 7 microseconds per render in a `go test -bench`
 run on a 4-core 2.1 GHz Xeon VM. A large template or a slow template function
 would serialize every board write behind it; if a profile shows that, render
-outside the lock from a copy of the ticket and recheck a version number before
-you publish.
+outside the lock from a copy of the ticket. A version check before publishing
+does not keep a claim behind the creation of its ticket: if the claim renders
+faster, it reaches the browsers before the `li` it replaces, and the check then
+discards the creation render. Add a new ticket to the list only in the critical
+section that publishes its creation render, so no claim can overtake it, and
+keep the version check for later changes to the same ticket.
 
 ## app.Render Wraps Fragments in ViewsLayout
 

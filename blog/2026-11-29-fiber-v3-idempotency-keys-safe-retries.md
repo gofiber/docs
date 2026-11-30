@@ -379,29 +379,26 @@ func newRedisLocker(rdb redis.UniversalClient) *redisLocker {
 }
 
 func (l *redisLocker) Lock(key string) error {
-    // Locker has no context parameter, so bound every call ourselves.
-    ctx, cancel := context.WithTimeout(context.Background(), l.wait)
-    defer cancel()
+    // Timed here: under a context deadline a stalled Redis fails with
+    // DeadlineExceeded too, and that is a backend error, not a key in use.
+    deadline := time.Now().Add(l.wait)
+    ctx := context.Background() // Locker has none; the client's timeouts apply
 
     name := "idempotency-lock:" + key
     token := rand.Text() // Go 1.24+, 26 random base32 characters
     for {
         ok, err := l.rdb.SetNX(ctx, name, token, l.ttl).Result()
         if err != nil {
-            if errors.Is(err, context.DeadlineExceeded) {
-                return errKeyInUse
-            }
             return err
         }
         if ok {
             l.tokens.Store(name, token)
             return nil
         }
-        select {
-        case <-ctx.Done():
+        if time.Now().After(deadline) {
             return errKeyInUse
-        case <-time.After(l.poll):
         }
+        time.Sleep(l.poll)
     }
 }
 ```
@@ -428,10 +425,13 @@ overlaps the original. `TestLockWaitIsBounded` checks it with a one-second
 charge and a 100-millisecond wait.
 
 Redis itself can fail too. A failed lookup or lock gives a `500` without running
-the handler, which is the safe direction. A failed write after the handler gives
-a `500` for an order that was paid, and the retry runs the handler again. Watch
-the error rate on that write, and treat a Redis outage as an incident for this
-endpoint, not as a cache miss.
+the handler, which is the safe direction. `Lock` times `wait` on the clock and
+returns every Redis error as it is: under a context deadline, a Redis that stops
+answering after the lookup also fails with `context.DeadlineExceeded`, and that
+must be a `500`, not a `409` for a key in use. A failed write after the handler
+gives a `500` for an order that was paid, and the retry runs the handler again.
+Watch the error rate on that write, and treat a Redis outage as an incident for
+this endpoint, not as a cache miss.
 
 ## What a Replay Brings Back
 
@@ -443,6 +443,13 @@ ID middleware in front and a handler that set a cookie: the first response had a
 cookie and one request ID, the replay had no cookie and a different request ID.
 So CORS, request IDs and security headers go before the idempotency middleware;
 anything after it is replayed as it was.
+
+A `KeepResponseHeaders` list keeps only the headers it names, not those on top
+of the defaults. With `Set-Cookie` alone in it, every replay got a `422`,
+because `X-Request-Fingerprint` was no longer stored; with the fingerprint
+added, the replay came back as `text/plain` and without `Location`. A list here
+has to name `X-Request-Fingerprint` and every header a replay needs, such as
+`Content-Type` and `Location`.
 
 The full body sits in Redis for the whole `Lifetime`, so keep the response
 small. I set `Lifetime` to 24 hours, the window Stripe documents, because the
@@ -933,7 +940,7 @@ func checkFingerprint(c fiber.Ctx) error {
 </details>
 
 <details>
-<summary>redislock.go (85 lines)</summary>
+<summary>redislock.go (81 lines)</summary>
 
 ```go title="redislock.go"
 package main
@@ -941,7 +948,6 @@ package main
 import (
     "context"
     "crypto/rand"
-    "errors"
     "sync"
     "time"
 
@@ -985,29 +991,26 @@ func newRedisLocker(rdb redis.UniversalClient) *redisLocker {
 }
 
 func (l *redisLocker) Lock(key string) error {
-    // Locker has no context parameter, so bound every call ourselves.
-    ctx, cancel := context.WithTimeout(context.Background(), l.wait)
-    defer cancel()
+    // Timed here: under a context deadline a stalled Redis fails with
+    // DeadlineExceeded too, and that is a backend error, not a key in use.
+    deadline := time.Now().Add(l.wait)
+    ctx := context.Background() // Locker has none; the client's timeouts apply
 
     name := "idempotency-lock:" + key
     token := rand.Text() // Go 1.24+, 26 random base32 characters
     for {
         ok, err := l.rdb.SetNX(ctx, name, token, l.ttl).Result()
         if err != nil {
-            if errors.Is(err, context.DeadlineExceeded) {
-                return errKeyInUse
-            }
             return err
         }
         if ok {
             l.tokens.Store(name, token)
             return nil
         }
-        select {
-        case <-ctx.Done():
+        if time.Now().After(deadline) {
             return errKeyInUse
-        case <-time.After(l.poll):
         }
+        time.Sleep(l.poll)
     }
 }
 

@@ -85,9 +85,9 @@ request. If a Compose file starts the gateway before the `users` container,
 `users lookup failed`, because the name does not resolve yet.
 
 Go does not cache DNS answers in the process, so under the strict policy every
-call to `Do`, `Forward`, `DomainForward` or `BalancerForward` and every new
-connection costs your resolver a lookup. With `AllowPrivateIPs` set, the
-validation skips it.
+call to `Do`, `Forward`, `DomainForward` or `BalancerForward` with a hostname
+upstream and every new connection to one costs your resolver a lookup. An IP
+literal needs none. With `AllowPrivateIPs` set, the validation skips it.
 
 A `Balancer` takes `Config.SecurityPolicy` if set, and otherwise copies the
 package-level policy at construction. Every other helper has no config struct
@@ -237,10 +237,10 @@ loopback check rejects it. From the server log:
 <!-- markdownlint-disable MD013 -->
 
 ```text
-img: refused "http://169.254.169.254/latest/meta-data/": proxy: upstream host resolves to a blocked address: 169.254.169.254
-img: refused "http://localhost:8081/api/users/1": proxy: upstream host resolves to a blocked address: localhost -> 127.0.0.1
-img: refused "http://[::ffff:127.0.0.1]:8081/": proxy: upstream host resolves to a blocked address: 127.0.0.1
-img: resolve "http://0x7f000001:8081/": proxy: upstream host resolves to a blocked address: 0x7f000001 lookup failed: lookup 0x7f000001 on 8.8.8.8:53: no such host
+img: refused "http://169.254.169.254": proxy: upstream host resolves to a blocked address: 169.254.169.254
+img: refused "http://localhost:8081": proxy: upstream host resolves to a blocked address: localhost -> 127.0.0.1
+img: refused "http://[::ffff:127.0.0.1]:8081": proxy: upstream host resolves to a blocked address: 127.0.0.1
+img: resolve "http://0x7f000001:8081": proxy: upstream host resolves to a blocked address: 0x7f000001 lookup failed: lookup 0x7f000001 on 8.8.8.8:53: no such host
 ```
 
 <!-- markdownlint-enable MD013 -->
@@ -280,10 +280,10 @@ becomes a `502`.
 Before fetching, the handler refuses URLs with credentials, such as
 `https://alice:secret@example.com/a.png`: no image URL needs them, and refusing
 them keeps them out of every log line. Signed image URLs carry their token in
-the query string, so the logs print only scheme, host and path. Plain `http`
-stays allowed because putting old `http` images on `https` pages is a main
-reason image proxies exist. If you can do without that, accept only `https`, and
-no signed URL travels to the image host in clear text.
+the query string or in a path segment, so the logs print only scheme and host.
+Plain `http` stays allowed because putting old `http` images on `https` pages is
+a main reason image proxies exist. If you can do without that, accept only
+`https`, and no signed URL travels to the image host in clear text.
 
 ## What the Policy Leaves Open for User-Supplied URLs
 
@@ -561,9 +561,9 @@ func imageProxy(client *fasthttp.Client) fiber.Handler {
             return fiber.NewError(fiber.StatusBadRequest,
                 "url must not contain credentials")
         }
-        // Log scheme, host and path only: signed URLs carry their token in
-        // the query string.
-        logTarget := u.Scheme + "://" + u.Host + u.Path
+        // Log scheme and host only: signed URLs carry their token in the
+        // query string or in the path.
+        logTarget := u.Scheme + "://" + u.Host
 
         // The incoming request is reused as the outgoing one, so drop
         // everything the third party has no business seeing: cookies,
