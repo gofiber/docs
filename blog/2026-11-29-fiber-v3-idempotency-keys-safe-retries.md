@@ -428,8 +428,11 @@ Redis itself can fail too. A failed lookup or lock gives a `500` without running
 the handler, which is the safe direction. `Lock` times `wait` on the clock and
 returns every Redis error as it is: under a context deadline, a Redis that stops
 answering after the lookup also fails with `context.DeadlineExceeded`, and that
-must be a `500`, not a `409` for a key in use. A failed write after the handler
-gives a `500` for an order that was paid, and the retry runs the handler again.
+must be a `500`, not a `409` for a key in use. go-redis does not use a context
+deadline as a socket timeout unless `ContextTimeoutEnabled` is set, so the
+client's `ReadTimeout`, not `wait`, decides how long such a stall takes. A
+failed write after the handler gives a `500` for an order that was paid, and
+the retry runs the handler again.
 Watch the error rate on that write, and treat a Redis outage as an incident for
 this endpoint, not as a cache miss.
 

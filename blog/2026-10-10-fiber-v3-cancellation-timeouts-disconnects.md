@@ -180,7 +180,9 @@ goes through your error handler like any other error. When the middleware's
 deadline fires while the handler is still running, the middleware builds the
 default `408` itself and your error handler never sees it. `Config.OnTimeout`
 is called on both paths, so set it if you need your usual JSON error format
-everywhere.
+everywhere. On the deadline path it runs on the same `fiber.Ctx` while the
+handler goroutine can still be running, so a handler must not write to `c`
+once `c.Context()` is done: those writes race with `OnTimeout`.
 
 Pick the number from the outside in: the deadline should end before your load
 balancer or proxy gives up on the request, otherwise the proxy returns its own
