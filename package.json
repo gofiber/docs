@@ -48,12 +48,13 @@
   "overrides": {
     "serialize-javascript": "^7.0.7",
     "workbox-build": {
-      "glob": "^13"
+      "glob": "^14.0.6"
     },
     "sockjs": {
       "uuid": "^11"
     },
-    "minimatch@9.0.3": "^9.0.7",
+    "websocket-driver@^0.7.4": "^0.8.1",
+    "minimatch@9.0.3": "^11.0.8",
     "yaml@2.8.1": "^2.8.3",
     "tinypool@^1.0.2": "^2.1.2"
   },
