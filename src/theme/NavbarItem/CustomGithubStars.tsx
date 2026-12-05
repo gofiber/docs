@@ -134,8 +134,9 @@ export default function CustomGithubStarsNavbarItem(props: CustomGithubStarsNavb
     const countText = stars !== null ? formatStars(stars) : hasError ? '—' : '…';
     const fullCount = stars !== null ? stars.toLocaleString() : undefined;
     const linkHref = href ?? `https://github.com/${repo}`;
+    // Starts with the visible count so speech-input users can say what they see (WCAG 2.5.3).
     const linkLabel = stars !== null
-        ? `Fiber on GitHub (${fullCount} stars)`
+        ? `${countText} stars: Fiber on GitHub`
         : hasError
             ? 'Fiber on GitHub (star count unavailable)'
             : 'Fiber on GitHub (loading star count)';

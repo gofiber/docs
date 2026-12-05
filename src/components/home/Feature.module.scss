@@ -101,6 +101,10 @@
   color: var(--ifm-color-emphasis-700);
 
   a { text-decoration: underline; }
+
+  /* The width/height attributes reserve the box before the image loads;
+     height must follow the width once max-width scales it down. */
+  img { height: auto; }
 }
 
 /* ==== RESPONSIVE ========================================================== */

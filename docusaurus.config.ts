@@ -1,6 +1,6 @@
 import type { Config, Plugin, PluginConfig, PluginModule } from '@docusaurus/types';
 import type { Options } from '@docusaurus/preset-classic';
-import { themes } from 'prism-react-renderer';
+import { themes, type PrismTheme } from 'prism-react-renderer';
 
 // src/data/catalogs.json is derived from the docs folder and not tracked in
 // git. Writing it here covers every docusaurus command (start, build, serve)
@@ -11,7 +11,22 @@ generateCatalogs();
 
 const { blogInRootIndexOnly, parallelSearchParse } = require('./scripts/parallel-search-parse');
 
-const lightCodeTheme = themes.github;
+// The stock GitHub theme has five token colors below 4.5:1 on its #f6f8fa
+// background (WCAG 1.4.3). Keep each hue, darkened just enough to pass.
+const lightCodeThemeFixes: Record<string, string> = {
+    '#999988': '#717165', // comments (2.7:1 -> 4.6:1)
+    '#36acaa': '#277c7a', // numbers, booleans, constants (2.6:1 -> 4.6:1)
+    '#00a4db': '#0079a2', // attribute names, at-rules (2.7:1 -> 4.6:1)
+    '#e3116c': '#da1068', // strings (4.3:1 -> 4.6:1)
+    '#d73a49': '#ce3846', // functions (4.3:1 -> 4.6:1)
+};
+const lightCodeTheme: PrismTheme = {
+    ...themes.github,
+    styles: themes.github.styles.map((entry) => {
+        const fixed = entry.style.color ? lightCodeThemeFixes[entry.style.color] : undefined;
+        return fixed ? { ...entry, style: { ...entry.style, color: fixed } } : entry;
+    }),
+};
 const darkCodeTheme = themes.dracula;
 
 const BUILD_TARGET = process.env.BUILD_TARGET ?? 'development';

@@ -18,11 +18,15 @@ export const features: FeatureItem[] = [
     description: (
       <>
         <div>
-          Since Fiber is built on top of Fasthttp, your apps will enjoy unmatching performance! Don't believe us? Here's a benchmark that proves how Fiber shines compared to other frameworks:
+          Since Fiber is built on top of Fasthttp, your apps will enjoy unmatched performance! Don't believe us? Here's a benchmark that proves how Fiber shines compared to other frameworks:
         </div><br/>
         <img
           src="/img/benchmark-pipeline.png"
-          alt="Benchmark graph"
+          alt="Bar chart of requests per second for 44 Go web frameworks and routers in a pipelining benchmark, each run with 0, 10, 100 and 500 ms of handler processing time. Fiber and most other fasthttp-based frameworks lead at roughly 250,000 to 350,000 requests per second; most of the rest stay below 50,000."
+          width={1024}
+          height={600}
+          loading="lazy"
+          decoding="async"
         />
       </>
     ),

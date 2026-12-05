@@ -85,6 +85,7 @@ export default function SponsorsBlock() {
                 <p className={shared.center}>
                     Fiber is supported by these organisations. Want to join them?{' '}
                     <a
+                        className={shared.inlineLink}
                         href="https://github.com/sponsors/gofiber"
                         target="_blank"
                         rel="noopener noreferrer"
