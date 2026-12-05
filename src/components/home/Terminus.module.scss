@@ -67,36 +67,6 @@
   margin-top: 30px;
 }
 
-.cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  height: 56px;
-  padding: 0 26px;
-  border-radius: 28px;
-  background: var(--tr-ink);
-  color: var(--tr-on-ink);
-  font-weight: 700;
-  font-size: 1.05rem;
-  text-decoration: none;
-  transition: background-color 150ms ease-out;
-
-  svg {
-    font-size: 20px;
-    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  &:hover {
-    color: var(--tr-on-ink);
-    text-decoration: none;
-    background: color-mix(in srgb, var(--tr-ink) 86%, var(--tr-core));
-
-    svg {
-      transform: translateX(3px);
-    }
-  }
-}
-
 .links {
   display: flex;
   flex-wrap: wrap;
@@ -135,11 +105,5 @@
     &::after {
       inset: 14px;
     }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cta svg {
-    transition: none;
   }
 }

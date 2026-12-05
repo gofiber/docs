@@ -112,9 +112,10 @@ html {
   scrollbar-color: color-mix(in srgb, var(--tr-ink) 35%, transparent) transparent;
 }
 
+/* Ink on a tint of the core line, never text on the line colour itself. */
 ::selection {
-  background: var(--tr-core);
-  color: #121619;
+  background: color-mix(in srgb, var(--tr-core) 32%, var(--tr-ground));
+  color: var(--tr-ink);
 }
 
 :focus-visible {

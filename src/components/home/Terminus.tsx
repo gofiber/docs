@@ -4,6 +4,7 @@ import Link from '@docusaurus/Link';
 import InstallCommand from './InstallCommand';
 import { ArrowRightIcon } from './icons';
 import { DOCS, GET_STARTED } from './links';
+import cta from './Cta.module.scss';
 import styles from './Terminus.module.scss';
 
 export default function Terminus() {
@@ -18,7 +19,7 @@ export default function Terminus() {
                     </p>
                     <div className={styles.actions}>
                         <InstallCommand />
-                        <Link className={styles.cta} to={GET_STARTED}>
+                        <Link className={cta.cta} to={GET_STARTED}>
                             Get started <ArrowRightIcon />
                         </Link>
                     </div>

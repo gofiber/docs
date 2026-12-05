@@ -5,6 +5,7 @@ import Link from '@docusaurus/Link';
 import InstallCommand from './InstallCommand';
 import { ArrowRightIcon } from './icons';
 import { DOCS, GET_STARTED, MIDDLEWARE_INDEX, catalog, docUrlFor } from './links';
+import cta from './Cta.module.scss';
 import styles from './RouteHero.module.scss';
 
 const middlewareDoc = (id: string) => docUrlFor('middleware', id, MIDDLEWARE_INDEX);
@@ -47,7 +48,7 @@ export default function RouteHero() {
                     desktop draws it under the diagram (see .route and .actions order). */}
                 <div className={styles.actions}>
                     <InstallCommand />
-                    <Link className={styles.cta} to={GET_STARTED}>
+                    <Link className={cta.cta} to={GET_STARTED}>
                         Get started <ArrowRightIcon />
                     </Link>
                     <Link className={styles.more} to={MIDDLEWARE_INDEX}>
@@ -57,22 +58,22 @@ export default function RouteHero() {
                 <figure className={styles.route}>
                     <div className={styles.trackWrap}>
                     <ol className={styles.track} aria-label="A request through a Fiber app">
-                        <li className={`${styles.stop} ${styles.start}`} style={{ '--i': 0 } as React.CSSProperties}>
+                        <li className={`${styles.stop} ${styles.start}`}>
                             <span className={styles.name}>Request</span>
                             <span className={styles.mark} aria-hidden="true" />
                             <code className={styles.code}><b>GET</b> /api/users/42</code>
                         </li>
-                        <li className={styles.stop} style={{ '--i': 1 } as React.CSSProperties}>
+                        <li className={styles.stop}>
                             <Link className={styles.name} to={middlewareDoc('logger')}>logger</Link>
                             <span className={styles.mark} aria-hidden="true" />
                             <code className={styles.code}>app.Use(logger.New())</code>
                         </li>
-                        <li className={styles.stop} style={{ '--i': 2 } as React.CSSProperties}>
+                        <li className={styles.stop}>
                             <Link className={styles.name} to={middlewareDoc('cors')}>cors</Link>
                             <span className={styles.mark} aria-hidden="true" />
                             <code className={styles.code}>app.Use(cors.New())</code>
                         </li>
-                        <li className={`${styles.stop} ${styles.interchange}`} style={{ '--i': 3 } as React.CSSProperties}>
+                        <li className={`${styles.stop} ${styles.interchange}`}>
                             <Link className={styles.name} to={middlewareDoc('limiter')}>limiter</Link>
                             <span className={styles.mark} aria-hidden="true" />
                             <span className={styles.code} aria-hidden="true" />
@@ -87,7 +88,7 @@ export default function RouteHero() {
 app.Use(limiter.New(cfg))`}</code></pre>
                             </div>
                         </li>
-                        <li className={`${styles.stop} ${styles.end}`} style={{ '--i': 4 } as React.CSSProperties}>
+                        <li className={`${styles.stop} ${styles.end}`}>
                             <Link className={styles.name} to={`${DOCS}/guide/routing/`}>handler</Link>
                             <span className={styles.mark} aria-hidden="true" />
                             <code className={styles.code}>app.Get("/api/users/:id", getUser)</code>
