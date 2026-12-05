@@ -88,12 +88,36 @@ const coreStations: Station[] = [
     { id: 'generics', label: 'Type-safe helpers', href: `${DOCS}/api/ctx/` },
 ];
 
+// Package names are compounds written as one word. A soft hyphen at the
+// compound boundary lets a narrow column break the name there, with a hyphen,
+// instead of anywhere inside it. Names not listed simply never break.
+const COMPOUNDS: [string, string][] = [
+    ['azure', 'blob'],
+    ['basic', 'auth'],
+    ['circuit', 'breaker'],
+    ['click', 'house'],
+    ['cloudflare', 'kv'],
+    ['early', 'data'],
+    ['encrypt', 'cookie'],
+    ['health', 'check'],
+    ['host', 'authorization'],
+    ['mock', 'storage'],
+    ['request', 'id'],
+    ['response', 'time'],
+    ['swagger', 'ui'],
+    ['test', 'containers'],
+    ['test', 'helpers'],
+];
+const COMPOUND_BREAKS = new Map(COMPOUNDS.map(([head, tail]) => [head + tail, `${head}\u00ad${tail}`]));
+
+const breakable = (id: string): string => COMPOUND_BREAKS.get(id) ?? id;
+
 // Stations are named by package, the name a visitor imports.
-const toPackageStation = (entry: CatalogEntry): Station => ({ id: entry.id, label: entry.id, href: docUrl(entry) });
+const toPackageStation = (entry: CatalogEntry): Station => ({ id: entry.id, label: breakable(entry.id), href: docUrl(entry) });
 
 const toStation = (entry: CatalogEntry): Station => ({
     id: entry.id,
-    label: entry.id,
+    label: breakable(entry.id),
     href: docUrl(entry),
     storage: takesStorage.has(entry.id),
 });

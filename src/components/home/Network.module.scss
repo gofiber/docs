@@ -313,7 +313,9 @@ $end: 30px;
     line-height: 1.3;
     color: var(--tr-ink);
     text-decoration: none;
-    overflow-wrap: anywhere;
+    // Break only at a soft hyphen or a space, never inside a word.
+    overflow-wrap: normal;
+    hyphens: manual;
 
     &:hover {
       color: var(--tr-ink);

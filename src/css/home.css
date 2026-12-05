@@ -69,7 +69,7 @@
   --tr-app: #5c6770;
   --tr-storage: #e8590c;
   --tr-template: #c2255c;
-  --tr-contrib: #5c940d;
+  --tr-contrib: #5d4037;
 
   --tr-font: 'Overpass', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --tr-mono: 'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -101,7 +101,7 @@
   --tr-app: #adb5bd;
   --tr-storage: #ff8a3d;
   --tr-template: #f06595;
-  --tr-contrib: #8fcf3c;
+  --tr-contrib: #a1887f;
 
   --ifm-background-color: var(--tr-ground);
   --ifm-navbar-background-color: var(--tr-ground);
