@@ -504,19 +504,6 @@ const config: Config = {
     baseUrl: process.env.BASE_URL || '/',
     onBrokenLinks: 'throw',
     favicon: 'img/favicon.png',
-    // gofiber.io's headline face, fetched before the stylesheet asks for it.
-    headTags: isHome
-        ? [{
-            tagName: 'link',
-            attributes: {
-                rel: 'preload',
-                href: '/fonts/overpass/overpass-latin-800-normal.woff2',
-                as: 'font',
-                type: 'font/woff2',
-                crossorigin: 'anonymous',
-            },
-        }]
-        : [],
     organizationName: 'gofiber',
     projectName: 'docs',
     future: {

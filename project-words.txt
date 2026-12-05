@@ -60,3 +60,4 @@ redisstore
 renewerner
 encryptcookie
 responsetime
+wght

@@ -188,7 +188,7 @@ Line identities. Each is one line's identity and nothing else: **Signal Red** (s
 **Body Font:** Overpass
 **Label/Mono Font:** Overpass Mono (with ui-monospace, SFMono-Regular, Menlo)
 
-**Character:** Overpass descends from highway signage, so it reads as wayfinding at heavy weights and stays plain at 400. The mono cut shares its skeleton, so code under a station looks like part of the same sign. Both are self-hosted from `static/fonts/overpass/` (OFL), weights 400/600/700/800 and mono 400/600.
+**Character:** Overpass descends from highway signage, so it reads as wayfinding at heavy weights and stays plain at 400. The mono cut shares its skeleton, so code under a station looks like part of the same sign. Both are self-hosted from `src/fonts/overpass/` (OFL), bundled once by the build, weights 400/600/700/800 and mono 400/600.
 
 ### Hierarchy
 - **Display** (800, clamp 1.9rem to 3.5rem, 1.04): the hero headline, set on two lines top left. The terminus headline uses the same voice slightly smaller (clamp 2.25rem to 3.25rem).
