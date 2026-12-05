@@ -78,8 +78,10 @@ $track: 8px;
     border-left: 0;
   }
 
+  // No display here: ThemedImage server-renders both the light and the dark
+  // logo and hides one with a layered Docusaurus rule, which any unlayered
+  // display value would override. The flex link lays the logo out anyway.
   img {
-    display: block;
     height: 34px;
     width: auto;
     max-width: 220px;
