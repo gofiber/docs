@@ -65,11 +65,11 @@
   --tr-security: #e03131;
   --tr-traffic: #7048e8;
   --tr-delivery: #2f9e44;
-  --tr-observability: #e67700;
+  --tr-observability: #3b6fe0;
   --tr-app: #5c6770;
   --tr-storage: #e8590c;
   --tr-template: #c2255c;
-  --tr-contrib: #8b5a2b;
+  --tr-contrib: #5c940d;
 
   --tr-font: 'Overpass', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --tr-mono: 'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -97,11 +97,11 @@
   --tr-security: #ff6b6b;
   --tr-traffic: #9775fa;
   --tr-delivery: #51cf66;
-  --tr-observability: #fcc419;
+  --tr-observability: #3b6fe0;
   --tr-app: #adb5bd;
   --tr-storage: #ff8a3d;
   --tr-template: #f06595;
-  --tr-contrib: #c9915a;
+  --tr-contrib: #8fcf3c;
 
   --ifm-background-color: var(--tr-ground);
   --ifm-navbar-background-color: var(--tr-ground);
@@ -218,6 +218,19 @@ html {
 
 .fiber-home code {
   font-family: var(--tr-mono);
+}
+
+/* The floating Ask AI pill would cover the route diagram on narrow screens,
+   so it waits until the hero has scrolled out (RouteHero sets the flag). */
+#ikp-chat-button {
+  transition: opacity 200ms ease-out, visibility 200ms;
+}
+
+@media (max-width: 996px) {
+  html[data-hero-in-view='true'] #ikp-chat-button {
+    visibility: hidden;
+    opacity: 0;
+  }
 }
 
 .fiber-home p {

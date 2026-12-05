@@ -46,7 +46,9 @@ $line: 12px;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1.25fr 1.6fr;
+  // The limiter column holds the storage branch, so it gets the extra width
+  // that keeps its code clear of the handler's response.
+  grid-template-columns: 1fr 1fr 1fr 1.45fr 1.4fr;
   grid-template-rows: auto $row-line $row-code auto;
   row-gap: $gap;
 }
@@ -96,14 +98,14 @@ $line: 12px;
 @keyframes run {
   0% { left: -10px; opacity: 0; }
   6% { left: -10px; opacity: 1; }
-  86% { left: calc(72.65% + 6px); opacity: 1; }
-  100% { left: calc(72.65% + 6px); opacity: 0; }
+  86% { left: calc(76.07% + 6px); opacity: 1; }
+  100% { left: calc(76.07% + 6px); opacity: 0; }
 }
 
 // Arrival times along the run: logger, cors, limiter.
-.stop:nth-child(2) .mark { --visit: 1050ms; }
-.stop:nth-child(3) .mark { --visit: 1530ms; }
-.stop:nth-child(4) .mark { --visit: 2020ms; }
+.stop:nth-child(2) .mark { --visit: 1030ms; }
+.stop:nth-child(3) .mark { --visit: 1490ms; }
+.stop:nth-child(4) .mark { --visit: 1960ms; }
 
 .stop:nth-child(2) .mark,
 .stop:nth-child(3) .mark,
@@ -493,11 +495,12 @@ a.name {
     justify-self: center;
   }
 
+  // Code wraps only at spaces, never inside a token.
   .code {
     grid-column: 2;
     grid-row: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    overflow-wrap: normal;
   }
 
   .interchange .code {
@@ -549,8 +552,7 @@ a.name {
     margin-top: 4px;
     font-size: 0.85rem;
     line-height: 20px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    white-space: pre;
   }
 
   .response {
@@ -577,6 +579,20 @@ a.name {
   .more {
     margin-left: 0;
     align-self: center;
+  }
+}
+
+// The narrowest phones get one smaller mono step, so every line of code fits
+// whole instead of breaking inside a token.
+@media (max-width: 360px) {
+  .code,
+  .branchCode,
+  .response code {
+    font-size: 0.78rem;
+  }
+
+  .branch {
+    padding-left: 36px;
   }
 }
 

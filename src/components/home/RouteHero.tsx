@@ -1,6 +1,6 @@
 // First screen: one request drawn as a transit line through real middleware,
 // in mount order, to its handler.
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import Link from '@docusaurus/Link';
 import InstallCommand from './InstallCommand';
 import { ArrowRightIcon } from './icons';
@@ -9,11 +9,31 @@ import styles from './RouteHero.module.scss';
 
 const middlewareDoc = (id: string) => docUrlFor('middleware', id, MIDDLEWARE_INDEX);
 
+// Flags <html> while the hero is on screen, so home.css can keep the floating
+// Ask AI pill from covering the route diagram on narrow screens.
+function useHeroInView(ref: React.RefObject<HTMLElement | null>) {
+    useEffect(() => {
+        const element = ref.current;
+        if (!element || typeof IntersectionObserver === 'undefined') return undefined;
+        const root = document.documentElement;
+        const observer = new IntersectionObserver(([entry]) => {
+            root.dataset.heroInView = entry.isIntersecting ? 'true' : 'false';
+        });
+        observer.observe(element);
+        return () => {
+            observer.disconnect();
+            delete root.dataset.heroInView;
+        };
+    }, [ref]);
+}
+
 export default function RouteHero() {
     const middlewareCount = catalog('middleware').length;
+    const heroRef = useRef<HTMLElement>(null);
+    useHeroInView(heroRef);
 
     return (
-        <section className={styles.hero} aria-labelledby="hero-title">
+        <section ref={heroRef} className={styles.hero} aria-labelledby="hero-title">
             <div className={styles.inner}>
                 <h1 id="hero-title" className={styles.title}>
                     Express-style routing and middleware, <span className={styles.titleEnd}>written in Go.</span>

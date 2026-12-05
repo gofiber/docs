@@ -232,23 +232,14 @@ $track: 8px;
     gap: 32px;
   }
 
-  .stops {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 18px 12px;
-  }
-
   .stop {
-    padding-bottom: 0;
-
-    &::before {
-      display: none;
-    }
+    padding-bottom: 20px;
   }
 
+  // Wrap long code lines at spaces; a token too long to fit scrolls instead.
   .code pre code {
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
   }
 
   .answer {

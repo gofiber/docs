@@ -23,16 +23,19 @@ function LineStrip({ line }: { line: Line }) {
                 </h4>
                 <p className={styles.lineDesc}>{line.description}</p>
             </div>
-            <ol className={styles.stations} aria-labelledby={headingId}>
-                {line.stations.map((station) => (
-                    <li key={station.id} className={clsx(styles.station, station.storage && styles.interchange)}>
-                        <Link to={station.href}>
-                            {station.label}
-                            {station.storage && <span className="tr-sr-only"> (takes a storage driver)</span>}
-                        </Link>
-                    </li>
-                ))}
-            </ol>
+            {/* The wrapper is the size container the snake layout reads its column count from. */}
+            <div className={styles.stationsWrap}>
+                <ol className={styles.stations} aria-labelledby={headingId}>
+                    {line.stations.map((station) => (
+                        <li key={station.id} className={clsx(styles.station, station.storage && styles.interchange)}>
+                            <Link to={station.href}>
+                                {station.label}
+                                {station.storage && <span className="tr-sr-only"> (takes a storage driver)</span>}
+                            </Link>
+                        </li>
+                    ))}
+                </ol>
+            </div>
         </div>
     );
 }

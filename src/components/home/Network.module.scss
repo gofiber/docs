@@ -1,5 +1,5 @@
 // Network map. Each line is a strip: its name and job on the left, its
-// stations on a track to the right, wrapping like a strip map when long.
+// stations on a track to the right.
 
 $mark: 18px;
 $track: 8px;
@@ -155,40 +155,146 @@ $track: 8px;
   color: var(--tr-ink-2);
 }
 
+// Stations. Long lines run as a snake, the way a strip map folds a long
+// line onto a sheet: left to right, a 90-degree return through the gutter,
+// right to left, and so on. A bar marks each end of the line. The column
+// count comes from the width of the line's own container.
+
+$half: $mark * 0.5;
+$gutter: 24px;
+$row: 70px;
+$row-gap: 18px;
+$pitch: $row + $row-gap;
+$bar: 22px;
+$end: 30px;
+
+@mixin end-bar($side) {
+  top: $half - $bar * 0.5;
+  height: $bar;
+  width: $end;
+  background: linear-gradient(transparent ($bar - $track) * 0.5, var(--line) ($bar - $track) * 0.5 ($bar + $track) * 0.5, transparent ($bar + $track) * 0.5);
+
+  @if $side == right {
+    left: $half;
+    right: auto;
+    border-right: 5px solid var(--tr-ink);
+    border-left: 0;
+  } @else {
+    left: auto;
+    right: calc(100% - #{$half});
+    border-left: 5px solid var(--tr-ink);
+    border-right: 0;
+  }
+}
+
+@mixin turn($side) {
+  top: $half - $track * 0.5;
+  height: $pitch + $track;
+  background: none;
+  border: $track solid var(--line);
+
+  @if $side == right {
+    left: $half;
+    right: -$gutter + 4px;
+    border-left: 0;
+    border-radius: 0 ($pitch + $track) * 0.5 ($pitch + $track) * 0.5 0;
+  } @else {
+    left: -$gutter + 4px;
+    right: calc(100% - #{$half});
+    border-right: 0;
+    border-radius: ($pitch + $track) * 0.5 0 0 ($pitch + $track) * 0.5;
+  }
+}
+
+@mixin snake($n) {
+  .stations {
+    grid-template-columns: repeat($n, minmax(0, 1fr));
+  }
+
+  // Every second row runs right to left.
+  @for $k from 0 through $n - 1 {
+    .station:nth-child(#{2 * $n}n + #{$n + 1 + $k}) {
+      grid-column: #{$n - $k};
+    }
+  }
+
+  @for $k from 0 through $n - 2 {
+    .station:nth-child(#{2 * $n}n + #{$n + 1 + $k})::after {
+      left: calc(#{$half} - 100%);
+      right: calc(100% - #{$half});
+    }
+  }
+
+  // Row ends turn down into the next row.
+  .station:nth-child(#{2 * $n}n + #{$n}):not(:last-child)::after {
+    @include turn(right);
+  }
+
+  .station:nth-child(#{2 * $n}n + #{2 * $n}):not(:last-child)::after {
+    @include turn(left);
+  }
+
+  // A line that ends on a right-to-left row ends with its bar on the left.
+  @for $k from 0 through $n - 1 {
+    .station:last-child:nth-child(#{2 * $n}n + #{$n + 1 + $k})::after {
+      @include end-bar(left);
+    }
+  }
+}
+
+.stationsWrap {
+  min-width: 0;
+  container-type: inline-size;
+}
+
 .stations {
+  position: relative;
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 $gutter;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
-  row-gap: 22px;
+  grid-auto-flow: row dense;
+  grid-auto-rows: $row;
+  row-gap: $row-gap;
+
+  // Where the line begins: a bar just before its first station.
+  &::before {
+    content: '';
+    position: absolute;
+    box-sizing: border-box;
+    top: $half - $bar * 0.5;
+    left: $gutter - $end + $half;
+    width: $end;
+    height: $bar;
+    border-left: 5px solid var(--tr-ink);
+    background: linear-gradient(transparent ($bar - $track) * 0.5, var(--line) ($bar - $track) * 0.5 ($bar + $track) * 0.5, transparent ($bar + $track) * 0.5);
+  }
 }
 
 .station {
   position: relative;
   min-width: 0;
+  margin: 0;
   padding: $mark + 10px 12px 0 0;
 
-  // Track to the next station.
+  // Track to the next station: rightward unless its row runs right to left.
   &::after {
     content: '';
     position: absolute;
-    top: ($mark - $track) * 0.5;
-    left: $mark * 0.5;
-    right: 0;
+    box-sizing: border-box;
+    top: $half - $track * 0.5;
+    left: $half;
+    right: -$half;
     height: $track;
     background: var(--line);
-  }
-
-  &:last-child::after {
-    right: auto;
-    width: 0;
   }
 
   // Station mark.
   &::before {
     content: '';
     position: absolute;
+    box-sizing: border-box;
     top: 0;
     left: 0;
     z-index: 1;
@@ -224,6 +330,11 @@ $track: 8px;
   }
 }
 
+// Where the line ends: a bar just past its last station.
+.station:last-child::after {
+  @include end-bar(right);
+}
+
 // Interchange: a larger ring with the storage line's colour at its centre.
 .interchange::before {
   top: -3px;
@@ -239,6 +350,31 @@ $track: 8px;
   background: radial-gradient(circle, var(--tr-storage) 0 3.5px, var(--tr-ink) 4px);
 }
 
+// Column counts: each cell keeps at least 136px.
+@container (max-width: 455px) {
+  @include snake(2);
+}
+
+@container (min-width: 456px) and (max-width: 591px) {
+  @include snake(3);
+}
+
+@container (min-width: 592px) and (max-width: 727px) {
+  @include snake(4);
+}
+
+@container (min-width: 728px) and (max-width: 863px) {
+  @include snake(5);
+}
+
+@container (min-width: 864px) and (max-width: 999px) {
+  @include snake(6);
+}
+
+@container (min-width: 1000px) {
+  @include snake(7);
+}
+
 @media (max-width: 996px) {
   .line {
     grid-template-columns: 1fr;
@@ -250,8 +386,8 @@ $track: 8px;
   }
 }
 
-@media (max-width: 480px) {
-  .stations {
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+@media (max-width: 360px) {
+  .station a {
+    font-size: 0.875rem;
   }
 }

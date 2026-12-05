@@ -55,51 +55,50 @@ $track: 8px;
   }
 }
 
+// Logos sit on the ground, divided by hairline rules: no cards.
 .logos {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 20px;
-  margin-top: 20px;
+  row-gap: 16px;
+  margin-top: 22px;
 }
 
 .sponsor,
 .toolSponsor {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  height: 84px;
+  height: 64px;
   padding: 0 28px;
-  border: 1px solid var(--tr-hair);
-  border-radius: 14px;
-  background: var(--tr-ground);
-  transition: border-color 150ms ease-out;
+  border-left: 1px solid var(--tr-hair);
+  transition: opacity 150ms ease-out;
+
+  &:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
 
   img {
     display: block;
     height: 34px;
     width: auto;
-    max-width: 200px;
+    max-width: 220px;
   }
 
   &:hover {
-    border-color: var(--tr-ink);
+    opacity: 0.8;
   }
 }
 
-.badge {
-  padding: 0 12px;
-
-  img {
-    height: 58px;
-    max-width: 240px;
-    border-radius: 8px;
-  }
+.badge img {
+  height: 56px;
+  max-width: 240px;
+  border-radius: 8px;
 }
 
 .toolSponsor {
-  height: 64px;
-  padding: 0 14px;
+  height: 48px;
+  padding: 0 20px;
 
   img {
     height: 36px;
@@ -185,6 +184,7 @@ $track: 8px;
   &::after {
     content: '';
     position: absolute;
+    box-sizing: border-box;
     top: ($mark - $track) * 0.5;
     left: $mark * 0.5;
     right: 0;
@@ -195,6 +195,7 @@ $track: 8px;
   &::before {
     content: '';
     position: absolute;
+    box-sizing: border-box;
     top: 0;
     left: 0;
     z-index: 1;
@@ -258,12 +259,24 @@ $track: 8px;
 }
 
 @media (max-width: 480px) {
-  .sponsor {
-    height: 72px;
-    padding: 0 18px;
+  // Logos wrap here, so they stack without dividers instead of starting a
+  // row with a stray rule.
+  .logos {
+    column-gap: 24px;
+  }
 
-    img {
-      height: 28px;
-    }
+  .sponsor,
+  .toolSponsor {
+    padding: 0;
+    border-left: 0;
+  }
+
+  .sponsor img {
+    height: 28px;
+  }
+
+  // The badge's own lettering is small, so it keeps more height on phones.
+  .badge img {
+    height: 52px;
   }
 }
