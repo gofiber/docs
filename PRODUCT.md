@@ -31,7 +31,7 @@ Express's routing and middleware model, written in Go on Fasthttp instead of net
 - Light and dark color modes, with the toggle, must remain (user, 2026-12-05).
 - A new look for gofiber.io must be able to carry over to docs.gofiber.io later; for now only gofiber.io changes (user, 2026-12-05).
 - Open decision: whether the landing page stays a Docusaurus page. The user did not mark Docusaurus as fixed; today's build is Docusaurus 3 with React 19.
-- Open decision: which of today's sections carry over. The user did not require every section to stay.
+- The landing page keeps today's examples and data: real code examples, catalog counts with package names, live stars and latest release, the release line, sponsors and tool sponsors shown with their logos, and community links (user, 2026-12-05). The full map of every package is not required; families with counts and named highlights link to the docs (user, 2026-12-05).
 
 ## Brand Commitments
 
@@ -41,6 +41,9 @@ Express's routing and middleware model, written in Go on Fasthttp instead of net
   - hype: superlatives and speed claims the page can't back with a source and a date;
   - anything unfamiliar: stay close to what the best framework sites already do, with no unusual direction;
   - template sameness: it must not look like any other framework or SaaS landing page, and must be recognisably Fiber's.
+- Finish: a polished product page with bold, confident visuals. Apple's product pages and Stripe set the finish bar; they are references for craft, not looks to copy (user, 2026-12-05).
+- Identity comes from Fiber itself: the wordmark, its cyan and real Fiber code carry the page. No borrowed object stands in for the product, such as a shipping label, a circuit board or a book (user, 2026-12-05, after turning down directions built on each).
+- Scrolling never pins: motion follows the scroll while the page keeps moving, and no section holds the page still (user, 2026-12-05).
 
 ## Evidence on Hand
 
