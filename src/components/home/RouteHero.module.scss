@@ -1,5 +1,5 @@
 // First screen. Desktop draws the route left to right on one shared grid
-// (names, line, code, branches); below 1240px it becomes a vertical strip map.
+// (names, line, code, branches); below 1280px it becomes a vertical strip map.
 
 $row-line: 32px;
 $row-code: 22px;
@@ -393,9 +393,9 @@ a.name {
   }
 }
 
-// The horizontal band needs about 1220px of content width to keep every code
-// label clear of its neighbours; narrower screens get the strip map.
-@media (min-width: 1240px) {
+// Below 1280px the logger and cors code labels come within one character of
+// each other and read as one line, so narrower screens get the strip map.
+@media (min-width: 1280px) {
   .titleEnd {
     display: block;
   }
@@ -411,7 +411,7 @@ a.name {
 }
 
 // Strip map: the same stops, top to bottom.
-@media (max-width: 1239px) {
+@media (max-width: 1279px) {
   .hero {
     padding-top: 24px;
   }
