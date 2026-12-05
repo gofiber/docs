@@ -1,0 +1,668 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T04:57:54+00:00",
+  "title": "Design System: Fiber",
+  "extensions": {
+    "colorMeta": {
+      "core-line": {
+        "role": "primary",
+        "displayName": "Fiber Cyan",
+        "canonical": "#00acd7",
+        "tonalRamp": [
+          "#000e15",
+          "#002a38",
+          "#004a5f",
+          "#006c88",
+          "#0090b5",
+          "#2eb5de",
+          "#77d8fb",
+          "#b1fbff"
+        ]
+      },
+      "storage-line": {
+        "role": "secondary",
+        "displayName": "Storage Orange",
+        "canonical": "#e8590c",
+        "tonalRamp": [
+          "#1e0100",
+          "#460f00",
+          "#732400",
+          "#a43a00",
+          "#d75107",
+          "#fb7a46",
+          "#ffa97f",
+          "#ffd6b5"
+        ]
+      },
+      "security-line": {
+        "role": "tertiary",
+        "displayName": "Signal Red",
+        "canonical": "#e03131",
+        "tonalRamp": [
+          "#240000",
+          "#4f0002",
+          "#7e090f",
+          "#b11f21",
+          "#e43a38",
+          "#ff7369",
+          "#ffa498",
+          "#ffd4c9"
+        ]
+      },
+      "traffic-line": {
+        "role": "tertiary",
+        "displayName": "Traffic Violet",
+        "canonical": "#7048e8",
+        "tonalRamp": [
+          "#0e0032",
+          "#270962",
+          "#432397",
+          "#623dcf",
+          "#8164f4",
+          "#a190ff",
+          "#c5bbff",
+          "#eae5ff"
+        ]
+      },
+      "delivery-line": {
+        "role": "tertiary",
+        "displayName": "Delivery Green",
+        "canonical": "#2f9e44",
+        "tonalRamp": [
+          "#001100",
+          "#002f08",
+          "#09501a",
+          "#1b742e",
+          "#2d9b42",
+          "#65bc6f",
+          "#98dd9d",
+          "#c9ffcc"
+        ]
+      },
+      "observability-line": {
+        "role": "tertiary",
+        "displayName": "Observability Blue (one value in both modes)",
+        "canonical": "#3b6fe0",
+        "tonalRamp": [
+          "#00062a",
+          "#081f56",
+          "#1a3c87",
+          "#2d5abc",
+          "#4a7ce8",
+          "#75a3fe",
+          "#a2c9ff",
+          "#d1efff"
+        ]
+      },
+      "app-line": {
+        "role": "tertiary",
+        "displayName": "Depot Grey",
+        "canonical": "#5c6770",
+        "tonalRamp": [
+          "#080c0f",
+          "#20262b",
+          "#3b434a",
+          "#58636c",
+          "#7a848c",
+          "#9ea6ad",
+          "#c3cad0",
+          "#eaeff3"
+        ]
+      },
+      "template-line": {
+        "role": "tertiary",
+        "displayName": "Template Magenta",
+        "canonical": "#c2255c",
+        "tonalRamp": [
+          "#240006",
+          "#4e001c",
+          "#7c0335",
+          "#ad1c50",
+          "#d34a71",
+          "#ef7b96",
+          "#ffaabd",
+          "#ffd8e5"
+        ]
+      },
+      "contrib-line": {
+        "role": "tertiary",
+        "displayName": "Contrib Umber",
+        "canonical": "#5d4037",
+        "tonalRamp": [
+          "#150704",
+          "#341f18",
+          "#563a32",
+          "#755a52",
+          "#947c75",
+          "#b3a09a",
+          "#d4c6c1",
+          "#f5ecea"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Signal Ink",
+        "canonical": "#121619",
+        "tonalRamp": [
+          "#080c0e",
+          "#212629",
+          "#3e4346",
+          "#5d6266",
+          "#7e8387",
+          "#a0a6aa",
+          "#c4cace",
+          "#eaeff4"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "#4a545b",
+        "tonalRamp": [
+          "#070c0f",
+          "#1f262b",
+          "#3b434a",
+          "#596369",
+          "#7b8489",
+          "#9fa6ab",
+          "#c5cace",
+          "#eceff1"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Mist Slate",
+        "canonical": "#5f6a72",
+        "tonalRamp": [
+          "#080c0f",
+          "#20262a",
+          "#3b4349",
+          "#58636a",
+          "#7a848b",
+          "#9ea6ad",
+          "#c3cacf",
+          "#eaeff3"
+        ]
+      },
+      "hair": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#dfe4e7",
+        "tonalRamp": [
+          "#080c0e",
+          "#222628",
+          "#3f4345",
+          "#5e6264",
+          "#7f8386",
+          "#a1a6a9",
+          "#c5cacd",
+          "#eaeff2"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Platform Tint",
+        "canonical": "#f2f5f7",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232527",
+          "#404244",
+          "#5f6263",
+          "#808384",
+          "#a3a5a7",
+          "#c7c9cb",
+          "#eceff1"
+        ]
+      },
+      "station": {
+        "role": "neutral",
+        "displayName": "Station Fill",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "on-ink": {
+        "role": "neutral",
+        "displayName": "On Ink",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "night-ground": {
+        "role": "neutral",
+        "displayName": "Night Paper",
+        "canonical": "#0d1216",
+        "tonalRamp": [
+          "#070c0f",
+          "#21262a",
+          "#3e4346",
+          "#5e6265",
+          "#808385",
+          "#a3a5a6",
+          "#c8c9ca",
+          "#edeeef"
+        ]
+      },
+      "night-ink": {
+        "role": "neutral",
+        "displayName": "Night Ink",
+        "canonical": "#e8eef1",
+        "tonalRamp": [
+          "#080c0e",
+          "#212628",
+          "#3e4345",
+          "#5d6265",
+          "#7e8386",
+          "#a0a6a9",
+          "#c4cacd",
+          "#eaf0f3"
+        ]
+      },
+      "night-ink-2": {
+        "role": "neutral",
+        "displayName": "Night Slate",
+        "canonical": "#a3b0b7",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#222627",
+          "#3e4346",
+          "#5b6367",
+          "#7a8489",
+          "#9ba7ae",
+          "#c0cbd2",
+          "#e6f0f6"
+        ]
+      },
+      "night-ink-3": {
+        "role": "neutral",
+        "displayName": "Night Mist Slate",
+        "canonical": "#93a0a8",
+        "tonalRamp": [
+          "#090b0d",
+          "#222628",
+          "#3d4347",
+          "#5a6368",
+          "#79848b",
+          "#9ba7af",
+          "#c0cbd2",
+          "#e7f0f6"
+        ]
+      },
+      "night-hair": {
+        "role": "neutral",
+        "displayName": "Night Hairline",
+        "canonical": "#243038",
+        "tonalRamp": [
+          "#050c12",
+          "#1c272e",
+          "#39444b",
+          "#596369",
+          "#7c8489",
+          "#a0a6aa",
+          "#c6cacc",
+          "#eceff0"
+        ]
+      },
+      "night-panel": {
+        "role": "neutral",
+        "displayName": "Night Platform Tint",
+        "canonical": "#151e24",
+        "tonalRamp": [
+          "#060c11",
+          "#1e262c",
+          "#3b4349",
+          "#5c6267",
+          "#7e8387",
+          "#a2a6a8",
+          "#c7c9cb",
+          "#edeff0"
+        ]
+      },
+      "night-security-line": {
+        "role": "tertiary",
+        "displayName": "Night Signal Red",
+        "canonical": "#ff6b6b",
+        "tonalRamp": [
+          "#190404",
+          "#401515",
+          "#6c2929",
+          "#9c3e3e",
+          "#cf5555",
+          "#ff6f6f",
+          "#ff9f9b",
+          "#ffcec9"
+        ]
+      },
+      "night-traffic-line": {
+        "role": "tertiary",
+        "displayName": "Night Traffic Violet",
+        "canonical": "#9775fa",
+        "tonalRamp": [
+          "#0d0520",
+          "#271a4a",
+          "#453279",
+          "#654cac",
+          "#8768e1",
+          "#a98dff",
+          "#ccb7ff",
+          "#f0e1ff"
+        ]
+      },
+      "night-delivery-line": {
+        "role": "tertiary",
+        "displayName": "Night Delivery Green",
+        "canonical": "#51cf66",
+        "tonalRamp": [
+          "#040e05",
+          "#102c14",
+          "#1e4e25",
+          "#2c7237",
+          "#3c994b",
+          "#4cc15f",
+          "#7ae587",
+          "#b1ffb9"
+        ]
+      },
+      "night-app-line": {
+        "role": "tertiary",
+        "displayName": "Night Depot Grey",
+        "canonical": "#adb5bd",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232527",
+          "#3f4245",
+          "#5d6266",
+          "#7d8389",
+          "#9fa6ad",
+          "#c3cad1",
+          "#e9eff6"
+        ]
+      },
+      "night-storage-line": {
+        "role": "secondary",
+        "displayName": "Night Storage Orange",
+        "canonical": "#ff8a3d",
+        "tonalRamp": [
+          "#140803",
+          "#391c0a",
+          "#633416",
+          "#904d21",
+          "#c0672d",
+          "#f2833a",
+          "#ffab6c",
+          "#ffd7a4"
+        ]
+      },
+      "night-template-line": {
+        "role": "tertiary",
+        "displayName": "Night Template Magenta",
+        "canonical": "#f06595",
+        "tonalRamp": [
+          "#19040a",
+          "#3f1323",
+          "#6a273f",
+          "#993d5d",
+          "#ca537c",
+          "#f7719e",
+          "#ffa0c3",
+          "#ffcfea"
+        ]
+      },
+      "night-contrib-line": {
+        "role": "tertiary",
+        "displayName": "Night Contrib Umber",
+        "canonical": "#a1887f",
+        "tonalRamp": [
+          "#0f0a08",
+          "#2c231f",
+          "#4c3f3a",
+          "#6f5d56",
+          "#947c74",
+          "#b69f97",
+          "#d8c4bd",
+          "#fbebe5"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero headline (two lines, top left) and, slightly smaller, the terminus headline."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Hero station names; line names, group headings and timetable stops sit around it at 700 to 800."
+      },
+      "body-lede": {
+        "displayName": "Lede",
+        "purpose": "Hero lede, max 42rem."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Section intros at 1.15rem, 38 to 46rem measure; longer descriptions step to 1.05rem at 1.6."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Map keys, branch kinds, hints. Sentence case."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "All code, counts and versions. 0.78rem below 360px."
+      }
+    },
+    "shadows": [
+      {
+        "name": "dropdown",
+        "value": "0 12px 28px -14px rgba(18, 22, 25, 0.35)",
+        "purpose": "Navbar dropdown menu only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state",
+        "value": "150ms ease-out",
+        "purpose": "Station fill, code colour, button and copy backgrounds."
+      },
+      {
+        "name": "ease-out-expo",
+        "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "CTA arrow nudge, active timetable stop scale."
+      },
+      {
+        "name": "request-run",
+        "value": "2600ms linear 400ms, once",
+        "purpose": "Hero only: an ink token runs the core line from request to handler; stations flash ink (560ms ease-out) as it passes. Skipped under reduced motion and on the strip map."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "strip-map",
+        "value": "996px"
+      },
+      {
+        "name": "terminus-stack",
+        "value": "640px"
+      },
+      {
+        "name": "phone",
+        "value": "480px"
+      },
+      {
+        "name": "narrow",
+        "value": "360px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled ink pill per view (Get started); a single shared component, Cta.module.scss, used by the hero and the terminus.",
+      "html": "<a class=\"ds-cta\" href=\"#\">Get started <svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"m13 6 6 6-6 6\"/></svg></a>",
+      "css": ".ds-cta{display:inline-flex;align-items:center;gap:10px;height:56px;padding:0 26px;border-radius:28px;background:var(--tr-ink,#121619);color:var(--tr-on-ink,#fff);font:700 1.05rem/1 var(--tr-font, 'Overpass', system-ui, sans-serif);text-decoration:none;transition:background-color 150ms ease-out}.ds-cta svg{font-size:20px;transition:transform 200ms cubic-bezier(0.16,1,0.3,1)}.ds-cta:hover{background:color-mix(in srgb,var(--tr-ink,#121619) 86%,var(--tr-core,#00acd7))}.ds-cta:hover svg{transform:translateX(3px)}.ds-cta:focus-visible{outline:2px solid var(--tr-ink,#121619);outline-offset:3px}"
+    },
+    {
+      "name": "Text Link Action",
+      "kind": "button",
+      "refersTo": "link-action",
+      "description": "Secondary action: ink text with a cyan underline.",
+      "html": "<a class=\"ds-more\" href=\"#\">See all 32 middleware</a>",
+      "css": ".ds-more{font:700 1.03rem/1.3 var(--tr-font, 'Overpass', system-ui, sans-serif);color:var(--tr-ink,#121619);text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--tr-core,#00acd7);text-underline-offset:5px}.ds-more:hover{text-decoration-thickness:3px}.ds-more:focus-visible{outline:2px solid var(--tr-ink,#121619);outline-offset:3px}"
+    },
+    {
+      "name": "Install Command",
+      "kind": "input",
+      "refersTo": "install-command",
+      "description": "Outlined pill holding the mono install command and a Copy pill.",
+      "html": "<div class=\"ds-install\"><code class=\"ds-install-cmd\"><span class=\"ds-install-prompt\">$ </span>go get github.com/gofiber/fiber/v3</code><button class=\"ds-copy\" type=\"button\">Copy</button></div>",
+      "css": ".ds-install{display:inline-flex;align-items:center;gap:12px;min-height:56px;padding:6px 8px 6px 20px;border:2px solid var(--tr-ink,#121619);border-radius:28px;background:var(--tr-ground,#fff)}.ds-install-cmd{font:16px/1.4 var(--tr-mono, 'Overpass Mono', ui-monospace, monospace);color:var(--tr-ink,#121619);background:none;border:0;padding:0;white-space:nowrap}.ds-install-prompt{color:var(--tr-ink-3,#5f6a72);user-select:none}.ds-copy{height:40px;padding:0 14px;border:0;border-radius:20px;background:var(--tr-panel,#f2f5f7);color:var(--tr-ink,#121619);font:700 14px/1 var(--tr-font, 'Overpass', system-ui, sans-serif);cursor:pointer;transition:background-color 150ms ease-out}.ds-copy:hover{background:color-mix(in srgb,var(--tr-ink,#121619) 12%,var(--tr-panel,#f2f5f7))}.ds-copy:focus-visible{outline:2px solid var(--tr-ink,#121619);outline-offset:3px}"
+    },
+    {
+      "name": "Navigation Link",
+      "kind": "nav",
+      "refersTo": "nav-link",
+      "description": "Navbar link: Overpass 600 ink, cyan underline on hover and active.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#\" class=\"ds-nav-link ds-nav-active\">Docs</a><a href=\"#\" class=\"ds-nav-link\">Ecosystem</a><a href=\"#\" class=\"ds-nav-link\">Blog</a></nav>",
+      "css": ".ds-nav{display:flex;gap:20px;padding:14px 0;border-bottom:1px solid var(--tr-hair,#dfe4e7);background:var(--tr-ground,#fff)}.ds-nav-link{font:600 1rem/1.2 var(--tr-font, 'Overpass', system-ui, sans-serif);color:var(--tr-ink,#121619);text-decoration:none}.ds-nav-link:hover,.ds-nav-active{text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--tr-core,#00acd7);text-underline-offset:7px}.ds-nav-link:focus-visible{outline:2px solid var(--tr-ink,#121619);outline-offset:3px}"
+    },
+    {
+      "name": "Network Line",
+      "kind": "custom",
+      "refersTo": "station-mark",
+      "description": "A line strip: identity colour passed as --line, white stations with ink outlines, an interchange ring, an ink-stopped end bar. Travels to docs.",
+      "html": "<div class=\"ds-line\" style=\"--line:var(--tr-traffic,#7048e8)\"><div class=\"ds-line-head\"><span class=\"ds-swatch\"></span><span class=\"ds-line-name\">Traffic</span><span class=\"ds-count\">8</span></div><ol class=\"ds-stations\"><li class=\"ds-station ds-interchange\"><a href=\"#\">limiter</a></li><li class=\"ds-station\"><a href=\"#\">timeout</a></li><li class=\"ds-station ds-interchange\"><a href=\"#\">idempotency</a></li><li class=\"ds-station ds-last\"><a href=\"#\">host&shy;authorization</a></li></ol></div>",
+      "css": ".ds-line{font-family:var(--tr-font, 'Overpass', system-ui, sans-serif);color:var(--tr-ink,#121619)}.ds-line-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}.ds-swatch{width:30px;height:8px;border-radius:1px;background:var(--line)}.ds-line-name{font-weight:800;font-size:1.1rem}.ds-count{font:600 0.85rem var(--tr-mono, 'Overpass Mono', ui-monospace, monospace);color:var(--tr-ink-3,#5f6a72)}.ds-stations{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.ds-station{position:relative;padding:28px 12px 0 0}.ds-station::after{content:'';position:absolute;top:5px;left:9px;right:-9px;height:8px;background:var(--line)}.ds-station.ds-last::after{right:auto;width:30px;top:-2px;height:22px;background:linear-gradient(transparent 7px,var(--line) 7px 15px,transparent 15px);border-right:5px solid var(--tr-ink,#121619);box-sizing:border-box}.ds-station::before{content:'';position:absolute;top:0;left:0;z-index:1;box-sizing:border-box;width:18px;height:18px;border:4px solid var(--tr-ink,#121619);border-radius:50%;background:var(--tr-station,#fff);transition:background-color 150ms ease-out}.ds-station:hover::before,.ds-station:focus-within::before{background:var(--tr-ink,#121619)}.ds-interchange::before{top:-3px;left:-3px;width:24px;height:24px;border-width:5px;background:radial-gradient(circle,var(--tr-storage,#e8590c) 0 3.5px,var(--tr-station,#fff) 4px)}.ds-interchange:hover::before,.ds-interchange:focus-within::before{background:radial-gradient(circle,var(--tr-storage,#e8590c) 0 3.5px,var(--tr-ink,#121619) 4px)}.ds-station a{font-weight:600;font-size:0.95rem;color:var(--tr-ink,#121619);text-decoration:none;overflow-wrap:normal;hyphens:manual}.ds-station a:hover{text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--line);text-underline-offset:4px}.ds-station a:focus-visible{outline:2px solid var(--tr-ink,#121619);outline-offset:3px}"
+    },
+    {
+      "name": "Route Termini",
+      "kind": "custom",
+      "refersTo": "station-mark",
+      "description": "Request start bar and handler terminus disc on the 12px core line.",
+      "html": "<div class=\"ds-route\"><span class=\"ds-start\"></span><span class=\"ds-track\"></span><span class=\"ds-stop\"></span><span class=\"ds-track\"></span><span class=\"ds-end\"></span></div>",
+      "css": ".ds-route{display:flex;align-items:center}.ds-track{flex:1;height:12px;background:var(--tr-core,#00acd7);min-width:60px}.ds-start{width:14px;height:48px;border-radius:4px;background:var(--tr-ink,#121619)}.ds-stop{box-sizing:border-box;width:28px;height:28px;border:5px solid var(--tr-ink,#121619);border-radius:50%;background:var(--tr-station,#fff);margin:0 -2px;position:relative;z-index:1;transition:background-color 150ms ease-out}.ds-stop:hover{background:var(--tr-ink,#121619)}.ds-end{position:relative;width:46px;height:46px;border-radius:50%;background:var(--tr-ink,#121619)}.ds-end::after{content:'';position:absolute;inset:15px;border-radius:50%;background:var(--tr-station,#fff)}"
+    },
+    {
+      "name": "Response Plate",
+      "kind": "card",
+      "refersTo": "response-plate",
+      "description": "Tinted plate for a handler's response; the only filled container besides code blocks.",
+      "html": "<div class=\"ds-plate\"><code><b>200 OK</b></code><code>{\"id\": 42}</code></div>",
+      "css": ".ds-plate{display:inline-grid;gap:2px;padding:12px 18px;border-radius:10px;background:var(--tr-panel,#f2f5f7)}.ds-plate code{font:0.9rem/22px var(--tr-mono, 'Overpass Mono', ui-monospace, monospace);color:var(--tr-ink-2,#4a545b);background:none;border:0;padding:0}.ds-plate b{font-weight:600;color:var(--tr-ink,#121619)}"
+    },
+    {
+      "name": "Map Key",
+      "kind": "chip",
+      "refersTo": "map-key",
+      "description": "Labels beside sample marks; every mark on a map appears in its key.",
+      "html": "<div class=\"ds-key\"><span class=\"ds-key-item\"><span class=\"ds-key-core\"></span>Fiber core</span><span class=\"ds-key-item\"><span class=\"ds-key-storage\"></span>Storage driver</span><span class=\"ds-key-item\"><span class=\"ds-key-station\"></span>Middleware, in mount order</span></div>",
+      "css": ".ds-key{display:flex;flex-wrap:wrap;gap:10px 28px;font:600 0.85rem/1.3 var(--tr-font, 'Overpass', system-ui, sans-serif);color:var(--tr-ink-3,#5f6a72)}.ds-key-item{display:inline-flex;align-items:center;gap:10px}.ds-key-core,.ds-key-storage{width:34px;height:8px;background:var(--tr-core,#00acd7)}.ds-key-storage{background:var(--tr-storage,#e8590c)}.ds-key-station{box-sizing:border-box;width:14px;height:14px;border:3.5px solid var(--tr-ink,#121619);border-radius:50%;background:var(--tr-station,#fff)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Transit Authority",
+    "overview": "Fiber is drawn as a transit authority's diagram system: white paper by day, a night map in dark mode. A Fiber app is a route. A request enters at a bar, passes the middleware stations in mount order, and arrives at a terminus disc; the code for each stop sits directly under its station. Everything that ships with Fiber (middleware, storage drivers, template engines, contrib packages) is a line on one network map, each line with exactly one colour, and every station is a link to its docs.\n\nThe system is ink on ground. Colour lives almost entirely in the lines, which are graphics and never carry text. Type is Overpass, a signage face, at heavy weights for headings and station names; Overpass Mono sets every piece of code, counts and version numbers. Controls are pills, surfaces are flat, sections are divided by hairlines and one tinted band, and there are no cards. A map key explains every mark that appears.\n\nThe current scope is gofiber.io only (`BUILD_TARGET=home`, tokens in `src/css/home.css`). The system is meant to carry over to docs.gofiber.io: the line colours, Overpass and Overpass Mono, the code theme, and the station and line components travel; the page compositions (route band, network map layout, terminus) stay with the landing page.",
+    "keyCharacteristics": [
+      "Ink-on-white diagram, night map in dark; colour is reserved for line identities.",
+      "Lines run at 0, 45 and 90 degrees, with rounded returns where a long line folds.",
+      "Stations are ground-filled discs with heavy ink outlines; interchanges are larger rings; termini are a bar (start) and a ringed disc (end).",
+      "Overpass 800 headlines, Overpass Mono for all code.",
+      "Pill controls, one filled pill per view, no cards, no emoji, no decorative shadow."
+    ],
+    "rules": [
+      {
+        "name": "The One Identity Rule",
+        "body": "A line colour means one line. It is never reused as a status, a button fill or decoration, and two lines never share a colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Label Rule",
+        "body": "Text never sits on a line colour. Labels sit beside the line in ink; the line colour reaches text only as an underline decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cyan Stays Rule",
+        "body": "`#00acd7` is the brand and does not shift between light and dark.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Blue Rule",
+        "body": "Observability Blue is one hue in both modes and has no `night-*` value. It holds about 4.5:1 on white and about 4:1 on the night ground, enough for a graphic line. This is a chosen exception to the night lift, not a missing token.",
+        "section": "colors"
+      },
+      {
+        "name": "The Selection Tint Rule",
+        "body": "Selected text stays ink, on a 32% tint of the core line mixed into the ground, in both modes. Selection follows the Ink Label Rule like every other text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Signage Weight Rule",
+        "body": "Headings and station names are 700 to 800. Nothing on the page is set in a light weight.",
+        "section": "typography"
+      },
+      {
+        "name": "The Code Is Mono Rule",
+        "body": "Code, commands, line counts and release-line version labels are Overpass Mono; prose is never mono. Station names are signage, not code: a package name on a map (`logger`, `basicauth`) is set in Overpass 600 to 700.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Map Rule",
+        "body": "A map has no shadows. Only a menu that genuinely floats gets one.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** give every new line exactly one colour from the line set, add its `night-*` value, and name it in the map key.",
+      "**Do** break compound package names in station labels only with a soft hyphen at the compound boundary; never let a label break inside a word.",
+      "**Do** keep labels in ink beside the line; use the line colour only for the bar, the swatch and the link underline.",
+      "**Do** draw lines at 0, 45 or 90 degrees, ending in an ink-stopped bar, with rounded returns where a long line folds.",
+      "**Do** set every station as a ground-filled disc with a heavy ink outline that fills ink on hover and focus.",
+      "**Do** set code, commands and counts in Overpass Mono, station names in Overpass 600 to 700, and headings in Overpass 800 at -0.02em.",
+      "**Do** keep one filled ink pill per view; secondary actions are cyan-underlined ink links.",
+      "**Do** honour reduced motion: the request run and station visits are skipped."
+    ],
+    "donts": [
+      "**Don't** put text on a line colour or use a line colour as a button fill, badge or status.",
+      "**Don't** change `#00acd7` between modes or substitute another cyan.",
+      "**Don't** wrap content in cards or tiles; separate with hairlines, the tinted band and whitespace.",
+      "**Don't** add decorative shadows; only floating menus get one.",
+      "**Don't** use emoji or glyph characters as icons; interface icons are 24px-grid SVG at a 2px stroke, and only brand marks (GitHub, Discord) are filled.",
+      "**Don't** introduce a second display face or a light heading weight."
+    ]
+  }
+}
