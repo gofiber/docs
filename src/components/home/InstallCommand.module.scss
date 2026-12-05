@@ -1,0 +1,81 @@
+.install {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  max-width: 100%;
+  padding: 6px 8px 6px 20px;
+  border: 2px solid var(--tr-ink);
+  border-radius: 28px;
+  background: var(--tr-ground);
+}
+
+.command {
+  font-family: var(--tr-mono);
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--tr-ink);
+  background: none;
+  border: 0;
+  padding: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.prompt {
+  color: var(--tr-ink-3);
+  user-select: none;
+}
+
+.copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--tr-panel);
+  color: var(--tr-ink);
+  font: 700 14px/1 var(--tr-font);
+  cursor: pointer;
+  transition: background-color 150ms ease-out;
+
+  svg {
+    font-size: 16px;
+  }
+
+  &:hover {
+    background: color-mix(in srgb, var(--tr-ink) 12%, var(--tr-panel));
+  }
+}
+
+@media (max-width: 480px) {
+  .install {
+    padding-left: 14px;
+    gap: 8px;
+  }
+
+  .command {
+    font-size: 13.5px;
+    white-space: normal;
+  }
+
+  .prompt {
+    display: none;
+  }
+
+  .copy span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .copy {
+    padding: 0 12px;
+  }
+}

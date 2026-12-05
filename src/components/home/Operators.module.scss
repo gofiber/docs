@@ -1,0 +1,269 @@
+// Sponsors, community and the release line. A quiet passage after the dense
+// map and code.
+
+$mark: 18px;
+$track: 8px;
+
+.operators {
+  padding: clamp(64px, 8vw, 112px) 0;
+  background: var(--tr-panel);
+  border-top: 1px solid var(--tr-hair);
+  border-bottom: 1px solid var(--tr-hair);
+}
+
+.inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 5vw, 72px);
+}
+
+.title {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(2rem, 1.3rem + 2vw, 2.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--tr-ink);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 56px;
+  margin-top: 32px;
+}
+
+.text {
+  margin: 0;
+  max-width: 36rem;
+  font-size: 1.1rem;
+  line-height: 1.55;
+  color: var(--tr-ink-2);
+}
+
+.inline {
+  font-weight: 700;
+  color: var(--tr-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--tr-core);
+  text-underline-offset: 4px;
+
+  &:hover {
+    color: var(--tr-ink);
+    text-decoration-thickness: 3px;
+  }
+}
+
+.logos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+  margin-top: 20px;
+}
+
+.sponsor,
+.toolSponsor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 84px;
+  padding: 0 28px;
+  border: 1px solid var(--tr-hair);
+  border-radius: 14px;
+  background: var(--tr-ground);
+  transition: border-color 150ms ease-out;
+
+  img {
+    display: block;
+    height: 34px;
+    width: auto;
+    max-width: 200px;
+  }
+
+  &:hover {
+    border-color: var(--tr-ink);
+  }
+}
+
+.badge {
+  padding: 0 12px;
+
+  img {
+    height: 58px;
+    max-width: 240px;
+    border-radius: 8px;
+  }
+}
+
+.toolSponsor {
+  height: 64px;
+  padding: 0 14px;
+
+  img {
+    height: 36px;
+    border-radius: 8px;
+  }
+}
+
+.toolsLabel {
+  margin: 28px 0 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--tr-ink-2);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--tr-ink);
+}
+
+.community {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+
+  a {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+    padding: 12px 0;
+    color: var(--tr-ink-2);
+    text-decoration: none;
+    border-bottom: 1px solid var(--tr-hair);
+
+    strong {
+      display: block;
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--tr-ink);
+    }
+
+    &:hover strong {
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-decoration-color: var(--tr-core);
+      text-underline-offset: 4px;
+    }
+  }
+
+  li:last-child a {
+    border-bottom: 0;
+  }
+}
+
+.icon {
+  font-size: 24px;
+  margin-top: 2px;
+  color: var(--tr-ink);
+}
+
+// Release line: v1 and v2 as earlier stations, v3 the current terminus.
+.releases {
+  margin-top: 56px;
+}
+
+.releaseLine {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 900px;
+}
+
+.release {
+  position: relative;
+  padding: $mark + 14px 16px 0 0;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: ($mark - $track) * 0.5;
+    left: $mark * 0.5;
+    right: 0;
+    height: $track;
+    background: var(--tr-core);
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    width: $mark;
+    height: $mark;
+    border: 4px solid var(--tr-ink);
+    border-radius: 50%;
+    background: var(--tr-station);
+  }
+
+  > a {
+    font-weight: 800;
+    font-size: 1.15rem;
+    color: var(--tr-ink);
+    text-decoration: none;
+    font-family: var(--tr-mono);
+
+    &:hover {
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-decoration-color: var(--tr-core);
+      text-underline-offset: 4px;
+    }
+  }
+}
+
+.releaseNote {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.9rem;
+  color: var(--tr-ink-3);
+
+  a {
+    color: var(--tr-ink-2);
+    text-decoration: underline;
+    text-decoration-color: var(--tr-core);
+    text-underline-offset: 3px;
+  }
+}
+
+.current {
+  &::after {
+    display: none;
+  }
+
+  &::before {
+    top: -6px;
+    left: -6px;
+    width: $mark + 12px;
+    height: $mark + 12px;
+    border: 0;
+    background: radial-gradient(circle, var(--tr-station) 0 5.5px, var(--tr-ink) 6px);
+  }
+}
+
+@media (max-width: 996px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+}
+
+@media (max-width: 480px) {
+  .sponsor {
+    height: 72px;
+    padding: 0 18px;
+
+    img {
+      height: 28px;
+    }
+  }
+}

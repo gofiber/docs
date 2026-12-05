@@ -1,0 +1,238 @@
+/*
+ * gofiber.io only. Loaded after custom.css by the home build
+ * (BUILD_TARGET=home), so nothing here reaches docs.gofiber.io.
+ *
+ * The page is drawn as a transit diagram: Fiber cyan is the core line, and
+ * each middleware or ecosystem line has one colour that is only ever its
+ * identity. Text never sits on a line colour.
+ */
+
+@font-face {
+  font-family: 'Overpass';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/overpass/overpass-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Overpass';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/overpass/overpass-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Overpass';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/overpass/overpass-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Overpass';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/fonts/overpass/overpass-latin-800-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Overpass Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/overpass/overpass-mono-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Overpass Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/overpass/overpass-mono-latin-600-normal.woff2') format('woff2');
+}
+
+:root {
+  --tr-ground: #ffffff;
+  --tr-ink: #121619;
+  --tr-ink-2: #4a545b;
+  --tr-ink-3: #5f6a72;
+  --tr-hair: #dfe4e7;
+  --tr-panel: #f2f5f7;
+  --tr-station: #ffffff;
+  --tr-on-ink: #ffffff;
+
+  /* Line identities. Graphics only: labels always sit beside a line in ink. */
+  --tr-core: #00acd7;
+  --tr-security: #e03131;
+  --tr-traffic: #7048e8;
+  --tr-delivery: #2f9e44;
+  --tr-observability: #e67700;
+  --tr-app: #5c6770;
+  --tr-storage: #e8590c;
+  --tr-template: #c2255c;
+  --tr-contrib: #8b5a2b;
+
+  --tr-font: 'Overpass', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --tr-mono: 'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ifm-font-family-base: var(--tr-font);
+  --ifm-heading-font-family: var(--tr-font);
+  --ifm-font-family-monospace: var(--tr-mono);
+  --ifm-link-color: var(--tr-ink);
+  --ifm-link-hover-color: var(--tr-ink);
+  --ifm-navbar-link-hover-color: var(--tr-ink);
+  --ifm-background-color: var(--tr-ground);
+  --ifm-font-color-base: var(--tr-ink);
+}
+
+[data-theme='dark'] {
+  --tr-ground: #0d1216;
+  --tr-ink: #e8eef1;
+  --tr-ink-2: #a3b0b7;
+  --tr-ink-3: #93a0a8;
+  --tr-hair: #243038;
+  --tr-panel: #151e24;
+  --tr-station: #0d1216;
+  --tr-on-ink: #0d1216;
+
+  --tr-security: #ff6b6b;
+  --tr-traffic: #9775fa;
+  --tr-delivery: #51cf66;
+  --tr-observability: #fcc419;
+  --tr-app: #adb5bd;
+  --tr-storage: #ff8a3d;
+  --tr-template: #f06595;
+  --tr-contrib: #c9915a;
+
+  --ifm-background-color: var(--tr-ground);
+  --ifm-navbar-background-color: var(--tr-ground);
+}
+
+html {
+  background: var(--tr-ground);
+  scrollbar-color: color-mix(in srgb, var(--tr-ink) 35%, transparent) transparent;
+}
+
+::selection {
+  background: var(--tr-core);
+  color: #121619;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tr-ink);
+  outline-offset: 3px;
+}
+
+/* Navbar: signage weight, no emoji, ink hover rule. */
+.navbar {
+  /* Same side inset as the page, so the logo lines up with the headline. */
+  --ifm-navbar-padding-horizontal: clamp(20px, 5vw, 72px);
+  font-family: var(--tr-font);
+  background: var(--tr-ground);
+  box-shadow: none;
+  border-bottom: 1px solid var(--tr-hair);
+}
+
+/* The star count draws its star instead of using the emoji the docs show. */
+.github-stars-navbar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.github-stars-navbar-item__icon {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  font-size: 0;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='m12 2.8 2.84 5.76 6.36.92-4.6 4.49 1.08 6.33L12 17.31l-5.68 2.99 1.08-6.33-4.6-4.49 6.36-.92z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='m12 2.8 2.84 5.76 6.36.92-4.6 4.49 1.08 6.33L12 17.31l-5.68 2.99 1.08-6.33-4.6-4.49 6.36-.92z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.github-stars-navbar-item__count {
+  background-color: var(--tr-panel);
+  border-color: var(--tr-hair);
+  color: var(--tr-ink);
+  font-weight: 700;
+}
+
+[data-theme='dark'] .github-stars-navbar-item__count {
+  background-color: var(--tr-panel);
+  border-color: var(--tr-hair);
+}
+
+.navbar__link {
+  font-weight: 600;
+  color: var(--tr-ink);
+}
+
+.navbar__link:hover,
+.navbar__link--active {
+  color: var(--tr-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--tr-core);
+  text-underline-offset: 7px;
+}
+
+.navbar .dropdown__menu {
+  font-family: var(--tr-font);
+  border: 1px solid var(--tr-hair);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px -14px rgba(18, 22, 25, 0.35);
+}
+
+.dropdown__link {
+  font-weight: 600;
+  color: var(--tr-ink);
+}
+
+/* The announcement bar keeps its message; the stripes and fixed colours go. */
+.theme-announcement-bar {
+  background: var(--tr-panel);
+  color: var(--tr-ink);
+  border-bottom: 1px solid var(--tr-hair);
+  font-family: var(--tr-font);
+  font-size: 0.875rem;
+}
+
+/* Docusaurus sets the message at 85%; keep it at body-copy size. */
+.theme-announcement-bar [class*='announcementBarContent'] {
+  font-size: 0.875rem;
+}
+
+.theme-announcement-bar a {
+  color: var(--tr-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--tr-core);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.fiber-home {
+  font-family: var(--tr-font);
+  color: var(--tr-ink);
+  background: var(--tr-ground);
+}
+
+.fiber-home code {
+  font-family: var(--tr-mono);
+}
+
+.fiber-home p {
+  text-wrap: pretty;
+}
+
+/* Text for assistive technology only. */
+.tr-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

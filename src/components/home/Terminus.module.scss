@@ -1,0 +1,145 @@
+// The end of the line: the core line arrives at a terminus disc.
+
+.terminus {
+  padding: clamp(72px, 9vw, 128px) 0 clamp(80px, 10vw, 136px);
+}
+
+.inner {
+  position: relative;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 5vw, 72px);
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  column-gap: 32px;
+}
+
+// The line arrives from above and stops at the disc.
+.mark {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--tr-ink);
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 22px;
+    bottom: 100%;
+    width: 12px;
+    height: clamp(72px, 9vw, 128px);
+    background: var(--tr-core);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 18px;
+    border-radius: 50%;
+    background: var(--tr-station);
+  }
+}
+
+.title {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(2.25rem, 1.4rem + 2.6vw, 3.25rem);
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  color: var(--tr-ink);
+}
+
+.text {
+  margin: 14px 0 0;
+  max-width: 40rem;
+  font-size: 1.2rem;
+  line-height: 1.5;
+  color: var(--tr-ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 16px;
+  margin-top: 30px;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 26px;
+  border-radius: 28px;
+  background: var(--tr-ink);
+  color: var(--tr-on-ink);
+  font-weight: 700;
+  font-size: 1.05rem;
+  text-decoration: none;
+  transition: background-color 150ms ease-out;
+
+  svg {
+    font-size: 20px;
+    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  &:hover {
+    color: var(--tr-on-ink);
+    text-decoration: none;
+    background: color-mix(in srgb, var(--tr-ink) 86%, var(--tr-core));
+
+    svg {
+      transform: translateX(3px);
+    }
+  }
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 24px 0 0;
+
+  a {
+    font-weight: 700;
+    color: var(--tr-ink);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--tr-core);
+    text-underline-offset: 5px;
+
+    &:hover {
+      color: var(--tr-ink);
+      text-decoration-thickness: 3px;
+    }
+  }
+}
+
+@media (max-width: 640px) {
+  .inner {
+    grid-template-columns: 1fr;
+    row-gap: 24px;
+  }
+
+  .mark {
+    width: 44px;
+    height: 44px;
+
+    &::before {
+      left: 16px;
+    }
+
+    &::after {
+      inset: 14px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta svg {
+    transition: none;
+  }
+}

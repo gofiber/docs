@@ -1,0 +1,267 @@
+// Everyday routes: a vertical strip of five stops (the tab list) beside the
+// code and its answers.
+
+$mark: 20px;
+$track: 8px;
+
+.timetable {
+  padding: clamp(64px, 8vw, 112px) 0;
+  border-top: 1px solid var(--tr-hair);
+}
+
+.inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 5vw, 72px);
+}
+
+.title {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(2rem, 1.3rem + 2vw, 2.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--tr-ink);
+}
+
+.intro {
+  margin: 14px 0 0;
+  max-width: 44rem;
+  font-size: 1.15rem;
+  line-height: 1.55;
+  color: var(--tr-ink-2);
+}
+
+.board {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  gap: 48px;
+  margin-top: 44px;
+  align-items: start;
+}
+
+.stops {
+  display: flex;
+  flex-direction: column;
+}
+
+.stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: $mark minmax(0, 1fr);
+  column-gap: 16px;
+  padding: 0 0 26px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: var(--tr-ink);
+  cursor: pointer;
+
+  // The line between stops.
+  &::before {
+    content: '';
+    position: absolute;
+    left: ($mark - $track) * 0.5;
+    top: $mark * 0.5;
+    width: $track;
+    height: 100%;
+    background: var(--tr-core);
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+
+    &::before {
+      display: none;
+    }
+  }
+
+  &:hover .stopName {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--tr-core);
+    text-underline-offset: 4px;
+  }
+}
+
+.stopMark {
+  grid-row: 1 / span 2;
+  position: relative;
+  z-index: 1;
+  width: $mark;
+  height: $mark;
+  border: 4px solid var(--tr-ink);
+  border-radius: 50%;
+  background: var(--tr-station);
+  transition: background-color 150ms ease-out, transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.stopName {
+  grid-column: 2;
+  font-weight: 700;
+  font-size: 1.15rem;
+  line-height: $mark;
+}
+
+.stopHint {
+  grid-column: 2;
+  margin-top: 4px;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  color: var(--tr-ink-3);
+}
+
+.stopActive {
+  .stopMark {
+    background: var(--tr-ink);
+    transform: scale(1.15);
+  }
+
+  .stopName {
+    font-weight: 800;
+  }
+
+  .stopHint {
+    color: var(--tr-ink-2);
+  }
+}
+
+.panel {
+  min-width: 0;
+}
+
+.description {
+  margin: 0;
+  max-width: 44rem;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: var(--tr-ink-2);
+
+  code {
+    padding: 0 0.25em;
+    border: 0;
+    border-radius: 4px;
+    background: var(--tr-panel);
+    font-size: 0.9em;
+    color: var(--tr-ink);
+  }
+}
+
+.code {
+  margin-top: 20px;
+
+  :global(.theme-code-block) {
+    margin-bottom: 0;
+    border-radius: 12px;
+    box-shadow: none;
+    border: 1px solid var(--tr-hair);
+  }
+
+  pre,
+  code {
+    font-family: var(--tr-mono);
+  }
+}
+
+.answers {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+.answer {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+  gap: 4px 20px;
+  align-items: baseline;
+
+  dt,
+  dd {
+    margin: 0;
+  }
+
+  code {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: var(--tr-mono);
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+  }
+
+  dt code {
+    color: var(--tr-ink);
+    font-weight: 600;
+  }
+
+  dd code {
+    color: var(--tr-ink-2);
+  }
+
+  dd::before {
+    content: '';
+    display: inline-block;
+    width: 22px;
+    height: 2px;
+    margin: 0 10px 0.3em 0;
+    vertical-align: middle;
+    background: var(--tr-ink-3);
+  }
+}
+
+.doc {
+  display: inline-block;
+  margin-top: 20px;
+  font-weight: 700;
+  color: var(--tr-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--tr-core);
+  text-underline-offset: 5px;
+
+  &:hover {
+    color: var(--tr-ink);
+    text-decoration-thickness: 3px;
+  }
+}
+
+@media (max-width: 996px) {
+  .board {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+
+  .stops {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 18px 12px;
+  }
+
+  .stop {
+    padding-bottom: 0;
+
+    &::before {
+      display: none;
+    }
+  }
+
+  .code pre code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .answer {
+    grid-template-columns: 1fr;
+
+    dd::before {
+      display: none;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stopMark {
+    transition: none;
+  }
+}

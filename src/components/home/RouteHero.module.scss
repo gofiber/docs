@@ -1,0 +1,595 @@
+// First screen. Desktop draws the route left to right on one shared grid
+// (names, line, code, branches); below 997px it becomes a vertical strip map.
+
+$row-line: 32px;
+$row-code: 22px;
+$gap: 10px;
+$mark: 28px;
+$line: 12px;
+
+.hero {
+  padding: 44px 0 56px;
+}
+
+.inner {
+  display: flex;
+  flex-direction: column;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 5vw, 72px);
+}
+
+.title {
+  margin: 0;
+  font-weight: 800;
+  font-size: clamp(1.9rem, 1.05rem + 3.1vw, 3.5rem);
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  color: var(--tr-ink);
+  text-wrap: balance;
+}
+
+.intro {
+  margin: 18px 0 0;
+  max-width: 42rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  color: var(--tr-ink-2);
+}
+
+.route {
+  margin: 44px 0 0;
+}
+
+.track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.25fr 1.6fr;
+  grid-template-rows: auto $row-line $row-code auto;
+  row-gap: $gap;
+}
+
+.stop {
+  position: relative;
+  display: grid;
+  grid-row: 1 / span 4;
+  grid-template-rows: subgrid;
+  align-items: start;
+  min-width: 0;
+
+  // The line from this stop's mark to the next one, drawn once on load.
+  &::before {
+    content: '';
+    grid-row: 2;
+    grid-column: 1;
+    align-self: center;
+    height: $line;
+    margin-left: $mark * 0.5;
+    margin-right: -$mark * 0.5;
+    background: var(--tr-core);
+  }
+}
+
+// The request: a token that runs the line once, from the request bar to the
+// handler, lighting each station as it passes. The line itself never moves.
+.trackWrap {
+  position: relative;
+}
+
+.train {
+  position: absolute;
+  top: 26px + $gap + $row-line * 0.5 - 9px;
+  left: -10px;
+  width: 34px;
+  height: 18px;
+  border: 3px solid var(--tr-ground);
+  border-radius: 9px;
+  background: var(--tr-ink);
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  animation: run 2600ms linear 400ms 1 both;
+}
+
+@keyframes run {
+  0% { left: -10px; opacity: 0; }
+  6% { left: -10px; opacity: 1; }
+  86% { left: calc(72.65% + 6px); opacity: 1; }
+  100% { left: calc(72.65% + 6px); opacity: 0; }
+}
+
+// Arrival times along the run: logger, cors, limiter.
+.stop:nth-child(2) .mark { --visit: 1050ms; }
+.stop:nth-child(3) .mark { --visit: 1530ms; }
+.stop:nth-child(4) .mark { --visit: 2020ms; }
+
+.stop:nth-child(2) .mark,
+.stop:nth-child(3) .mark,
+.stop:nth-child(4) .mark {
+  animation: visit 560ms ease-out var(--visit) 1 none;
+}
+
+@keyframes visit {
+  0% { background: var(--tr-station); }
+  25% { background: var(--tr-ink); }
+  100% { background: var(--tr-station); }
+}
+
+.end::before {
+  display: none;
+}
+
+.name {
+  grid-row: 1;
+  justify-self: start;
+  font-weight: 700;
+  font-size: 1.3rem;
+  line-height: 1.25;
+  color: var(--tr-ink);
+}
+
+a.name {
+  text-decoration: none;
+
+  &:hover {
+    color: var(--tr-ink);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--tr-core);
+    text-underline-offset: 5px;
+  }
+}
+
+.mark {
+  grid-row: 2;
+  grid-column: 1;
+  align-self: center;
+  justify-self: start;
+  position: relative;
+  z-index: 1;
+  width: $mark;
+  height: $mark;
+  border: 5px solid var(--tr-ink);
+  border-radius: 50%;
+  background: var(--tr-station);
+  transition: background-color 150ms ease-out;
+}
+
+.code {
+  grid-row: 3;
+  justify-self: start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--tr-mono);
+  font-size: 0.9rem;
+  line-height: $row-code;
+  color: var(--tr-ink-2);
+  white-space: nowrap;
+  transition: color 150ms ease-out;
+
+  b {
+    font-weight: 600;
+    color: var(--tr-ink);
+  }
+}
+
+// Hovering or focusing a station lights its mark and its code.
+.stop:not(.start):not(.end):hover,
+.stop:not(.start):not(.end):focus-within {
+  .mark {
+    background: var(--tr-ink);
+  }
+
+  .code,
+  .branchCode {
+    color: var(--tr-ink);
+  }
+}
+
+// Termini: a bar where the request enters, a disc where the handler answers.
+.start {
+  .mark {
+    width: 14px;
+    height: 48px;
+    border: 0;
+    border-radius: 4px;
+    background: var(--tr-ink);
+  }
+
+  &::before {
+    margin-left: 7px;
+  }
+}
+
+.end .mark {
+  width: 46px;
+  height: 46px;
+  border: 0;
+  background: var(--tr-ink);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 15px;
+    border-radius: 50%;
+    background: var(--tr-station);
+  }
+}
+
+// Interchange: a ring, with the storage branch hanging below it.
+.interchange .mark {
+  width: 34px;
+  height: 34px;
+  border-width: 6px;
+}
+
+.branch {
+  grid-row: 4;
+  position: relative;
+  padding: 18px 0 0 46px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 12px;
+    width: 10px;
+    top: -($gap * 2 + $row-code + $row-line * 0.5);
+    height: $gap * 2 + $row-code + $row-line * 0.5 + 18px + 13px;
+    background: var(--tr-storage);
+  }
+}
+
+.branchMark {
+  position: absolute;
+  left: 4px;
+  top: 18px;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  border: 5px solid var(--tr-ink);
+  border-radius: 50%;
+  background: var(--tr-station);
+}
+
+.branchName {
+  display: block;
+  font-weight: 700;
+  font-size: 1.15rem;
+  line-height: 26px;
+  color: var(--tr-ink);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--tr-ink);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--tr-storage);
+    text-underline-offset: 5px;
+  }
+}
+
+.branchKind {
+  margin-left: 6px;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--tr-ink-3);
+}
+
+.branchCode {
+  margin: 8px 0 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+  font-family: var(--tr-mono);
+  font-size: 0.9rem;
+  line-height: $row-code;
+  color: var(--tr-ink-2);
+  transition: color 150ms ease-out;
+
+  code {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+  }
+}
+
+.response {
+  grid-row: 4;
+  justify-self: start;
+  display: grid;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 12px 18px;
+  border-radius: 10px;
+  background: var(--tr-panel);
+
+  code {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: var(--tr-mono);
+    font-size: 0.9rem;
+    line-height: $row-code;
+    color: var(--tr-ink-2);
+  }
+
+  b {
+    font-weight: 600;
+    color: var(--tr-ink);
+  }
+}
+
+// Map key.
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin-top: 22px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--tr-ink-3);
+}
+
+.keyItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.keyCore,
+.keyStorage {
+  width: 34px;
+  height: 8px;
+  background: var(--tr-core);
+}
+
+.keyStorage {
+  background: var(--tr-storage);
+}
+
+.keyStation {
+  width: 14px;
+  height: 14px;
+  border: 3.5px solid var(--tr-ink);
+  border-radius: 50%;
+  background: var(--tr-station);
+}
+
+// Actions.
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 16px;
+  margin-top: 36px;
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 26px;
+  border-radius: 28px;
+  background: var(--tr-ink);
+  color: var(--tr-on-ink);
+  font-weight: 700;
+  font-size: 1.05rem;
+  text-decoration: none;
+  transition: background-color 150ms ease-out;
+
+  svg {
+    font-size: 20px;
+    transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  &:hover {
+    color: var(--tr-on-ink);
+    text-decoration: none;
+    background: color-mix(in srgb, var(--tr-ink) 86%, var(--tr-core));
+
+    svg {
+      transform: translateX(3px);
+    }
+  }
+}
+
+.more {
+  margin-left: 8px;
+  font-weight: 700;
+  font-size: 1.03rem;
+  color: var(--tr-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--tr-core);
+  text-underline-offset: 5px;
+
+  &:hover {
+    color: var(--tr-ink);
+    text-decoration-thickness: 3px;
+  }
+}
+
+@media (min-width: 997px) {
+  .titleEnd {
+    display: block;
+  }
+
+  // The approved composition: the route first, the actions along the bottom.
+  .route {
+    order: 1;
+  }
+
+  .actions {
+    order: 2;
+  }
+}
+
+// Strip map: the same stops, top to bottom.
+@media (max-width: 996px) {
+  .hero {
+    padding-top: 24px;
+  }
+
+  .route {
+    margin-top: 26px;
+  }
+
+  .actions {
+    margin-top: 20px;
+    gap: 12px 16px;
+  }
+
+  // No request run on the strip map, so no station visits either.
+  .stop .mark {
+    animation: none !important;
+  }
+
+  .track {
+    display: block;
+  }
+
+  .stop {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    grid-template-rows: none;
+    column-gap: 16px;
+    row-gap: 2px;
+    padding-bottom: 18px;
+
+    &::before {
+      position: absolute;
+      left: 12px;
+      top: 14px;
+      width: 10px;
+      height: 100%;
+      margin: 0;
+      grid-row: auto;
+      grid-column: auto;
+    }
+  }
+
+  .train {
+    display: none;
+  }
+
+  .name {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .mark {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: start;
+    justify-self: center;
+  }
+
+  .code {
+    grid-column: 2;
+    grid-row: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .interchange .code {
+    display: none;
+  }
+
+  .start .mark {
+    height: 34px;
+  }
+
+  .end {
+    padding-bottom: 0;
+  }
+
+  // The storage branch leaves the ring sideways and drops to its station.
+  .interchange {
+    row-gap: 0;
+
+    // A 45-degree spur from the ring's centre to the storage station.
+    &::after {
+      content: '';
+      position: absolute;
+      left: 12px;
+      top: 17px;
+      width: 10px;
+      height: 66.5px;
+      background: var(--tr-storage);
+      transform-origin: 50% 0;
+      transform: rotate(-45deg);
+    }
+  }
+
+  .branch {
+    grid-column: 2;
+    grid-row: 2;
+    padding: 25px 0 0 40px;
+
+    &::before {
+      display: none;
+    }
+  }
+
+  .branchMark {
+    left: 1px;
+    top: 25px;
+  }
+
+  .branchCode {
+    margin-top: 4px;
+    font-size: 0.85rem;
+    line-height: 20px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .response {
+    grid-column: 2;
+    grid-row: 3;
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .intro {
+    margin-top: 12px;
+    font-size: 1.05rem;
+  }
+
+  .actions {
+    align-items: stretch;
+  }
+
+  .actions > :first-child {
+    flex: 1 1 100%;
+  }
+
+  .more {
+    margin-left: 0;
+    align-self: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .train {
+    display: none;
+  }
+
+  .stop .mark {
+    animation: none !important;
+  }
+
+  .cta svg {
+    transition: none;
+  }
+}

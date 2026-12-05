@@ -406,6 +406,21 @@ function headerNav(): any[] {
 
             return itemType === undefined || ['dropdown'].includes(itemType);
         })
+
+        // gofiber.io draws its own icons, so its labels drop the leading emoji
+        // the docs navbar uses, and a few read as what they lead to.
+        const homeLabels: Record<string, string> = { Extra: 'Ecosystem', Donate: 'Sponsor', Chat: 'Discord' };
+        const plainLabel = (item: any): any => {
+            if (typeof item?.label === 'string') {
+                const label = item.label.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+                item.label = homeLabels[label] ?? label;
+            }
+            if (Array.isArray(item?.items)) {
+                item.items = item.items.map(plainLabel);
+            }
+            return item;
+        };
+        naviItems = naviItems.map(plainLabel);
     }
     
     return naviItems;
@@ -421,7 +436,8 @@ function preset(): [string, Options] {
                 docs: false,
                 pages: {include: [], routeBasePath: '/'},
                 blog: false,
-                theme: {customCss: require.resolve('./src/css/custom.css')},
+                // home.css carries gofiber.io's own look; it never loads on the docs site.
+                theme: {customCss: [require.resolve('./src/css/custom.css'), require.resolve('./src/css/home.css')]},
             }),
         ];
     }
@@ -488,6 +504,19 @@ const config: Config = {
     baseUrl: process.env.BASE_URL || '/',
     onBrokenLinks: 'throw',
     favicon: 'img/favicon.png',
+    // gofiber.io's headline face, fetched before the stylesheet asks for it.
+    headTags: isHome
+        ? [{
+            tagName: 'link',
+            attributes: {
+                rel: 'preload',
+                href: '/fonts/overpass/overpass-latin-800-normal.woff2',
+                as: 'font',
+                type: 'font/woff2',
+                crossorigin: 'anonymous',
+            },
+        }]
+        : [],
     organizationName: 'gofiber',
     projectName: 'docs',
     future: {
@@ -538,13 +567,21 @@ const config: Config = {
                     autoCollapseCategories: false,
                 },
             },
-            announcementBar: {
-                id: 'announcement-1',
-                content: '🌟 If you like Fiber, don\'t forget to give us a star on <a href="https://github.com/gofiber/fiber">Github</a> 🌟',
-                backgroundColor: '#fafbfc',
-                textColor: '#091E42',
-                isCloseable: true,
-            },
+            announcementBar: isHome
+                ? {
+                    // Same id, so a visitor who dismissed it keeps it dismissed.
+                    // No fixed colours: home.css styles it for both color modes.
+                    id: 'announcement-1',
+                    content: 'If you like Fiber, give it a star on <a href="https://github.com/gofiber/fiber">GitHub</a>.',
+                    isCloseable: true,
+                }
+                : {
+                    id: 'announcement-1',
+                    content: '🌟 If you like Fiber, don\'t forget to give us a star on <a href="https://github.com/gofiber/fiber">Github</a> 🌟',
+                    backgroundColor: '#fafbfc',
+                    textColor: '#091E42',
+                    isCloseable: true,
+                },
             prism: {
                 theme: lightCodeTheme,
                 darkTheme: darkCodeTheme,

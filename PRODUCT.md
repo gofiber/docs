@@ -47,10 +47,10 @@ Express's routing and middleware model, written in Go on Fasthttp instead of net
 - Real Fiber v3 code samples: hello world, routing, middleware, JSON APIs, static files, templates (`src/components/home/`).
 - Ecosystem catalog: middleware, storage drivers, template engines and contrib packages, with counts and names generated from the docs (`src/data/catalogs.json`, built by `scripts/generate-catalogs.mjs`).
 - GitHub star count and latest release, fetched live from the GitHub API (about 40k stars on 2026-12-05).
-- Official sponsors: CodeRabbit, Blacksmith, JetBrains, OpenAI, Anthropic (`src/components/home/SponsorsBlock.tsx`, logos in `static/img/sponsors/`).
+- Official sponsors: CodeRabbit, Blacksmith, JetBrains, OpenAI, Anthropic (`src/components/home/Operators.tsx`; the logos load from each sponsor's own URL).
 - Discord community (gofiber.io/discord) and the Inkeep "Ask AI" assistant.
 - Benchmark chart (`static/img/benchmark-pipeline.png`): no source, date or method could be found. Do not headline it or quote figures from it until it is sourced; numbers read off the image are estimates, not claims.
-- Media list (`src/components/home/media.json`): articles and talks from 2020 and 2021, mostly about Fiber v1 and v2, with one dead link.
+- No current media list: the old one (articles and talks from 2020 and 2021, mostly about Fiber v1 and v2, with one dead link) was removed in the December 2026 redesign.
 - Absent: testimonials, customer or adopter logos, case studies, and usage numbers other than GitHub stars. Future work must not invent them.
 
 ## Product Principles
