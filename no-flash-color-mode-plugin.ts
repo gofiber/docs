@@ -6,6 +6,7 @@ type ThemeConfigWithColorMode = {
         disableSwitch?: boolean;
         respectPrefersColorScheme?: boolean;
     };
+    announcementBar?: unknown;
 };
 
 // Hides the page until <html data-theme> is set, so the first paint already
@@ -16,6 +17,10 @@ type ThemeConfigWithColorMode = {
 // default mode), so both always agree. It must run while the <head> is parsed:
 // data-cfasync="false" keeps Cloudflare Rocket Loader from deferring it, which
 // would leave the whole page hidden until Rocket Loader's own script loads.
+//
+// Because the page is now visible before Rocket Loader replays the other
+// scripts, this one also applies theme-classic's announcement bar flag;
+// otherwise a bar the visitor dismissed would show, then vanish and shift the page.
 const noFlashColorModePlugin: PluginModule<void> = (context: LoadContext) => {
     const themeConfig = (context.siteConfig.themeConfig ?? {}) as ThemeConfigWithColorMode;
     const defaultMode = themeConfig.colorMode?.defaultMode ?? 'light';
@@ -24,6 +29,10 @@ const noFlashColorModePlugin: PluginModule<void> = (context: LoadContext) => {
     // Docusaurus stores the choice under `theme` plus a per-site namespace.
     const storageType = context.siteStorage.type;
     const storageKey = `theme${context.siteStorage.namespace}`;
+    // Same key and attribute as theme-classic's announcement bar script.
+    const announcementBarKey = themeConfig.announcementBar
+        ? `docusaurus.announcement.dismiss${context.siteStorage.namespace}`
+        : null;
 
     return {
         name: 'no-flash-color-mode-plugin',
@@ -70,6 +79,14 @@ const noFlashColorModePlugin: PluginModule<void> = (context: LoadContext) => {
     document.documentElement.style.colorScheme = theme;
     if (document.body) {
       document.body.style.colorScheme = theme;
+    }
+    var announcementBarKey = ${JSON.stringify(announcementBarKey)};
+    if (announcementBarKey) {
+      var dismissed = false;
+      try {
+        dismissed = localStorage.getItem(announcementBarKey) === 'true';
+      } catch (e) {}
+      document.documentElement.setAttribute('data-announcement-bar-initially-dismissed', dismissed);
     }
 
     var observer = new MutationObserver(function() {
