@@ -30,9 +30,9 @@
   --tr-contrib: #5d4037;
 
   /* The "Fallback" faces are declared with the fonts in docusaurus.config.ts:
-     local Arial and Courier New sized to Overpass, so text that renders before
-     the fonts arrive takes nearly the same room (code exactly the same) and
-     the swap moves little. */
+     local Arial and Courier New sized to Overpass. They render the page when
+     the fonts miss its first paint, in nearly the same room (code exactly the
+     same). */
   --tr-font: 'Overpass', 'Overpass Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --tr-mono: 'Overpass Mono', 'Overpass Mono Fallback', ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -181,7 +181,7 @@ html {
 
 /* Overpass Mono ships an fi ligature that fits two letters into one cell, so
    "fiber" in code lost a column. Code keeps one character per cell, which
-   also keeps its width equal to the fallback's before the font arrives. */
+   also keeps its width equal to the fallback's. */
 .fiber-home code,
 .fiber-home pre,
 .fiber-home kbd,

@@ -499,30 +499,35 @@ function preset(): [string, Options] {
 // gofiber.io's fonts. The @font-face rules sit in the head, not in home.css,
 // so their URLs stay the unhashed /fonts/overpass/ paths the preloads name:
 // a stylesheet url() would be renamed by the build and the preload wasted.
-// The "Fallback" faces are local Arial and Courier New sized to Overpass (its
-// widths measured against them), so text painted before the fonts arrive takes
-// nearly the same width, code exactly the same, and the swap moves little.
+// font-display: optional, so a font never swaps in after the page has painted
+// and nothing reflows. A face that misses the first paint (a slow first visit)
+// leaves its text in the "Fallback" face for that page view, and the next view
+// finds it cached. The "Fallback" faces are local Arial and Courier New sized
+// to Overpass (its widths measured against them), so that view looks almost
+// the same. Listed in the order the page needs them, which is also the order
+// of the preloads.
 const overpassFaces: [string, number, string][] = [
-    ['Overpass', 400, 'overpass-latin-400-normal'],
-    ['Overpass', 600, 'overpass-latin-600-normal'],
-    ['Overpass', 700, 'overpass-latin-700-normal'],
     ['Overpass', 800, 'overpass-latin-800-normal'],
+    ['Overpass', 400, 'overpass-latin-400-normal'],
     ['Overpass Mono', 400, 'overpass-mono-latin-400-normal'],
+    ['Overpass', 700, 'overpass-latin-700-normal'],
+    ['Overpass', 600, 'overpass-latin-600-normal'],
     ['Overpass Mono', 600, 'overpass-mono-latin-600-normal'],
 ];
 const fontFile = (file: string) => `/fonts/overpass/${file}.woff2`;
 const homeFontCss = [
     ...overpassFaces.map(([family, weight, file]) =>
-        `@font-face{font-family:'${family}';font-style:normal;font-weight:${weight};font-display:swap;src:url(${fontFile(file)}) format('woff2')}`),
+        `@font-face{font-family:'${family}';font-style:normal;font-weight:${weight};font-display:optional;src:url(${fontFile(file)}) format('woff2')}`),
     `@font-face{font-family:'Overpass Fallback';font-weight:100 500;src:local('Arial'),local('ArialMT'),local('Arimo'),local('Liberation Sans'),local('Helvetica');size-adjust:100%}`,
     `@font-face{font-family:'Overpass Fallback';font-weight:600;src:local('Arial Bold'),local('Arial-BoldMT'),local('Arimo Bold'),local('Liberation Sans Bold'),local('Helvetica Bold');size-adjust:95.5%}`,
     `@font-face{font-family:'Overpass Fallback';font-weight:700;src:local('Arial Bold'),local('Arial-BoldMT'),local('Arimo Bold'),local('Liberation Sans Bold'),local('Helvetica Bold');size-adjust:96.9%}`,
     `@font-face{font-family:'Overpass Fallback';font-weight:800 900;src:local('Arial Bold'),local('Arial-BoldMT'),local('Arimo Bold'),local('Liberation Sans Bold'),local('Helvetica Bold');size-adjust:98.3%}`,
     `@font-face{font-family:'Overpass Mono Fallback';src:local('Courier New'),local('CourierNewPSMT'),local('Cousine'),local('Liberation Mono'),local('Droid Sans Mono'),local('DroidSansMono');size-adjust:102.65%}`,
 ].join('');
-// The headline, body and code faces are on screen first, so they load first.
+// Every face is preloaded: one that is not already on its way when the page
+// first paints would miss that paint and stay in its fallback.
 const homeFontTags = [
-    ...['overpass-latin-800-normal', 'overpass-latin-400-normal', 'overpass-mono-latin-400-normal'].map((file) => ({
+    ...overpassFaces.map(([, , file]) => ({
         tagName: 'link',
         attributes: { rel: 'preload', href: fontFile(file), as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
     })),

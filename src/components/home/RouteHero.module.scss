@@ -543,7 +543,7 @@ a.name {
     font-size: 1.05rem;
   }
 
-  // Stacked, so no row depends on which font has arrived: the install pill
+  // Stacked, so no row depends on which face renders: the install pill
   // spans the column, the button and the link sit under it.
   .actions {
     flex-direction: column;

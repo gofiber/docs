@@ -20,7 +20,7 @@
   padding: 0;
   // Wraps only when the pill runs out of room, and then after a slash (see
   // InstallCommand.tsx). The mono fallback has Overpass Mono's advance, so the
-  // break lands in the same place before and after the font arrives.
+  // break lands in the same place whichever face renders.
   white-space: normal;
 }
 
