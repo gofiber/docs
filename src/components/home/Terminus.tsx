@@ -12,7 +12,7 @@ export default function Terminus() {
         <section className={styles.terminus} aria-labelledby="terminus-title">
             <div className={styles.inner}>
                 <span className={styles.mark} aria-hidden="true" />
-                <div className={styles.body}>
+                <div>
                     <h2 id="terminus-title" className={styles.title}>Start with one route.</h2>
                     <p className={styles.text}>
                         Install Fiber, write a handler, mount middleware as you need it, and ship one binary.

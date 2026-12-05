@@ -212,6 +212,7 @@ $track: 8px;
     color: var(--tr-ink);
     text-decoration: none;
     font-family: var(--tr-mono);
+    font-variant-ligatures: none;
 
     &:hover {
       text-decoration: underline;

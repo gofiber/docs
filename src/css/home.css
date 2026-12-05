@@ -1,54 +1,12 @@
 /*
  * gofiber.io only. Loaded after custom.css by the home build
- * (BUILD_TARGET=home), so nothing here reaches docs.gofiber.io.
+ * (BUILD_TARGET=home), so nothing here reaches docs.gofiber.io. The Overpass
+ * @font-face rules live in docusaurus.config.ts (homeFontTags).
  *
  * The page is drawn as a transit diagram: Fiber cyan is the core line, and
  * each middleware or ecosystem line has one colour that is only ever its
  * identity. Text never sits on a line colour.
  */
-
-@font-face {
-  font-family: 'Overpass';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('../fonts/overpass/overpass-latin-400-normal.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Overpass';
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url('../fonts/overpass/overpass-latin-600-normal.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Overpass';
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-  src: url('../fonts/overpass/overpass-latin-700-normal.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Overpass';
-  font-style: normal;
-  font-weight: 800;
-  font-display: swap;
-  src: url('../fonts/overpass/overpass-latin-800-normal.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Overpass Mono';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('../fonts/overpass/overpass-mono-latin-400-normal.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Overpass Mono';
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url('../fonts/overpass/overpass-mono-latin-600-normal.woff2') format('woff2');
-}
 
 :root {
   --tr-ground: #ffffff;
@@ -71,8 +29,12 @@
   --tr-template: #c2255c;
   --tr-contrib: #5d4037;
 
-  --tr-font: 'Overpass', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --tr-mono: 'Overpass Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* The "Fallback" faces are declared with the fonts in docusaurus.config.ts:
+     local Arial and Courier New sized to Overpass, so text that renders before
+     the fonts arrive takes nearly the same room (code exactly the same) and
+     the swap moves little. */
+  --tr-font: 'Overpass', 'Overpass Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --tr-mono: 'Overpass Mono', 'Overpass Mono Fallback', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --ifm-font-family-base: var(--tr-font);
   --ifm-heading-font-family: var(--tr-font);
@@ -217,8 +179,15 @@ html {
   background: var(--tr-ground);
 }
 
-.fiber-home code {
+/* Overpass Mono ships an fi ligature that fits two letters into one cell, so
+   "fiber" in code lost a column. Code keeps one character per cell, which
+   also keeps its width equal to the fallback's before the font arrives. */
+.fiber-home code,
+.fiber-home pre,
+.fiber-home kbd,
+.fiber-home samp {
   font-family: var(--tr-mono);
+  font-variant-ligatures: none;
 }
 
 /* The floating Ask AI pill would cover the route diagram on narrow screens,

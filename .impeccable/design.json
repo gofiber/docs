@@ -511,7 +511,11 @@
     ],
     "breakpoints": [
       {
-        "name": "strip-map",
+        "name": "hero-strip-map",
+        "value": "1239px"
+      },
+      {
+        "name": "network-stack",
         "value": "996px"
       },
       {

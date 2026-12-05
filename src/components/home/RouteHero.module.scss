@@ -1,5 +1,5 @@
 // First screen. Desktop draws the route left to right on one shared grid
-// (names, line, code, branches); below 997px it becomes a vertical strip map.
+// (names, line, code, branches); below 1240px it becomes a vertical strip map.
 
 $row-line: 32px;
 $row-code: 22px;
@@ -78,6 +78,7 @@ $line: 12px;
 // handler, lighting each station as it passes. The line itself never moves.
 .trackWrap {
   position: relative;
+  container-type: inline-size;
 }
 
 .train {
@@ -95,11 +96,13 @@ $line: 12px;
   animation: run 2600ms linear 400ms 1 both;
 }
 
+// It travels from the request bar to the handler disc: the handler column
+// starts at 4.45 / 5.85 of the track's width.
 @keyframes run {
-  0% { left: -10px; opacity: 0; }
-  6% { left: -10px; opacity: 1; }
-  86% { left: calc(76.07% + 6px); opacity: 1; }
-  100% { left: calc(76.07% + 6px); opacity: 0; }
+  0% { transform: translateX(0); opacity: 0; }
+  6% { transform: translateX(0); opacity: 1; }
+  86% { transform: translateX(calc(76.07cqi + 16px)); opacity: 1; }
+  100% { transform: translateX(calc(76.07cqi + 16px)); opacity: 0; }
 }
 
 // Arrival times along the run: logger, cors, limiter.
@@ -390,7 +393,9 @@ a.name {
   }
 }
 
-@media (min-width: 997px) {
+// The horizontal band needs about 1220px of content width to keep every code
+// label clear of its neighbours; narrower screens get the strip map.
+@media (min-width: 1240px) {
   .titleEnd {
     display: block;
   }
@@ -406,7 +411,7 @@ a.name {
 }
 
 // Strip map: the same stops, top to bottom.
-@media (max-width: 996px) {
+@media (max-width: 1239px) {
   .hero {
     padding-top: 24px;
   }
@@ -538,17 +543,19 @@ a.name {
     font-size: 1.05rem;
   }
 
+  // Stacked, so no row depends on which font has arrived: the install pill
+  // spans the column, the button and the link sit under it.
   .actions {
-    align-items: stretch;
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .actions > :first-child {
-    flex: 1 1 100%;
+    align-self: stretch;
   }
 
   .more {
     margin-left: 0;
-    align-self: center;
   }
 }
 

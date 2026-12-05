@@ -118,9 +118,9 @@ export default function Operators() {
                 <h2 id="operators-title" className={styles.title}>Sponsors and community</h2>
 
                 <div className={styles.grid}>
-                    <div className={styles.sponsorsCol}>
+                    <div>
                         <p className={styles.text}>
-                            Fiber is supported by these organisations. Want to join them?{' '}
+                            Fiber is supported by these organizations. Want to join them?{' '}
                             <a className={styles.inline} href="https://github.com/sponsors/gofiber" target="_blank" rel="noopener noreferrer">
                                 Become a sponsor on GitHub
                             </a>

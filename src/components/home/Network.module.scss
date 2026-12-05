@@ -141,6 +141,7 @@ $track: 8px;
 
 .count {
   font-family: var(--tr-mono);
+  font-variant-ligatures: none;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--tr-ink-3);

@@ -18,9 +18,10 @@
   background: none;
   border: 0;
   padding: 0;
-  overflow-x: auto;
-  white-space: nowrap;
-  scrollbar-width: none;
+  // Wraps only when the pill runs out of room, and then after a slash (see
+  // InstallCommand.tsx). The mono fallback has Overpass Mono's advance, so the
+  // break lands in the same place before and after the font arrives.
+  white-space: normal;
 }
 
 .prompt {
@@ -58,9 +59,10 @@
     gap: 8px;
   }
 
+  // One line from 387px up, which keeps 390px and 393px phones on one line;
+  // narrower screens break the command after a slash.
   .command {
-    font-size: 13.5px;
-    white-space: normal;
+    font-size: 13px;
   }
 
   .prompt {

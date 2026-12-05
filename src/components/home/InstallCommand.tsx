@@ -38,12 +38,13 @@ export default function InstallCommand({ className }: Props) {
         <div className={clsx(styles.install, className)}>
             <code className={styles.command}>
                 <span className={styles.prompt} aria-hidden="true">$ </span>
-                {/* Break opportunities after each slash, so a narrow screen wraps at path segments. */}
+                {/* A narrow screen may break after any slash but the last, so the
+                    module path wraps at a segment and keeps "fiber/v3" whole. */}
                 <span ref={codeRef}>
                     {INSTALL_COMMAND.split('/').map((part, index, parts) => (
                         <React.Fragment key={index}>
                             {part}
-                            {index < parts.length - 1 && <>/<wbr /></>}
+                            {index < parts.length - 1 && <>/{index < parts.length - 2 && <wbr />}</>}
                         </React.Fragment>
                     ))}
                 </span>

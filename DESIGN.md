@@ -188,7 +188,7 @@ Line identities. Each is one line's identity and nothing else: **Signal Red** (s
 **Body Font:** Overpass
 **Label/Mono Font:** Overpass Mono (with ui-monospace, SFMono-Regular, Menlo)
 
-**Character:** Overpass descends from highway signage, so it reads as wayfinding at heavy weights and stays plain at 400. The mono cut shares its skeleton, so code under a station looks like part of the same sign. Both are self-hosted from `src/fonts/overpass/` (OFL), bundled once by the build, weights 400/600/700/800 and mono 400/600.
+**Character:** Overpass descends from highway signage, so it reads as wayfinding at heavy weights and stays plain at 400. The mono cut shares its skeleton, so code under a station looks like part of the same sign. Both are self-hosted from `static/fonts/overpass/` (OFL), weights 400/600/700/800 and mono 400/600, declared in the page head (`homeFontTags` in `docusaurus.config.ts`) with the headline, body and code faces preloaded. Until they arrive, local fallbacks sized to Overpass hold the layout: Arial or a metric twin for the sans, and Courier New at Overpass Mono's exact advance for code. Mono ligatures are off, so code keeps one character per cell.
 
 ### Hierarchy
 - **Display** (800, clamp 1.9rem to 3.5rem, 1.04): the hero headline, set on two lines top left. The terminus headline uses the same voice slightly smaller (clamp 2.25rem to 3.25rem).
@@ -207,7 +207,7 @@ Line identities. Each is one line's identity and nothing else: **Signal Red** (s
 
 A single 1440px column with a fluid side inset (clamp 20px to 72px), shared by the navbar so the logo aligns with the headline. Sections open with generous vertical padding (clamp 64px to 128px) and are separated by hairlines or the one tinted band, never by boxes.
 
-The hero route is a five-column subgrid (names, line, code, branch rows), with the interchange column widened for its branch. Below 997px it becomes a vertical strip map: stations stacked on a 10px vertical line, the storage branch leaving at 45 degrees. Network lines are a two-column strip (name and job left, stations right) that stacks below 997px; their stations fold as a snake: left to right, a rounded 90-degree return through a 24px gutter, then right to left, so every second row runs backwards. Container queries on the line's own width choose 2 to 7 columns so each cell keeps at least 136px, and a short ink-stopped bar marks both ends of every line. Breakpoints in use: 997px, 640px, 480px, 360px.
+The hero route is a five-column subgrid (names, line, code, branch rows), with the interchange column widened for its branch; it needs about 1220px of content width to keep every code label clear of its neighbours. Below 1240px it becomes a vertical strip map: stations stacked on a 10px vertical line, the storage branch leaving at 45 degrees. Network lines are a two-column strip (name and job left, stations right) that stacks below 997px; their stations fold as a snake: left to right, a rounded 90-degree return through a 24px gutter, then right to left, so every second row runs backwards. Container queries on the line's own width choose 2 to 7 columns so each cell keeps at least 136px, and a short ink-stopped bar marks both ends of every line. Below 480px the hero actions stack: the install pill spans the column, with the primary pill and the text link under it, so no row depends on which font has loaded. Breakpoints in use: 1240px (hero band), 997px, 640px, 480px, 360px.
 
 ## Elevation & Depth
 
@@ -232,7 +232,7 @@ Two geometries carry the system: perfect circles for stations, discs and rings, 
 - **Text link action:** ink text with a 2px cyan underline at 5px offset; hover thickens it to 3px ("See all N middleware", "Routing guide").
 
 ### Install command
-- A 2px ink-outlined pill on ground holding the mono command, a muted `$` prompt and a tinted Copy pill (40px, 20px radius). Hover darkens the Copy pill by 12% ink. Below 480px the prompt hides and the Copy label goes screen-reader only.
+- A 2px ink-outlined pill on ground holding the mono command, a muted `$` prompt and a tinted Copy pill (40px, 20px radius). Hover darkens the Copy pill by 12% ink. Below 480px the prompt hides, the Copy label goes screen-reader only, and the command steps to 13px, which keeps it on one line from 387px. Where it still does not fit, it breaks after a slash and keeps `fiber/v3` whole.
 
 ### Stations and lines (travel to docs)
 - **Station:** ground-filled disc (station token: white by day, night ground in dark) with a heavy ink outline (18px with 4px stroke on maps; 28px with 5px on the hero). Hover or focus fills it with ink and lights its code to ink.
