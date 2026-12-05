@@ -514,7 +514,10 @@ const overpassFaces: [string, number, string][] = [
     ['Overpass', 600, 'overpass-latin-600-normal'],
     ['Overpass Mono', 600, 'overpass-mono-latin-600-normal'],
 ];
-const fontFile = (file: string) => `/fonts/overpass/${file}.woff2`;
+// Under the site's base URL (BASE_URL, as in the config below), so a build
+// served from a subpath still finds them instead of staying in the fallback.
+const fontBase = `${(process.env.BASE_URL || '/').replace(/\/?$/, '/')}fonts/overpass/`;
+const fontFile = (file: string) => `${fontBase}${file}.woff2`;
 const homeFontCss = [
     ...overpassFaces.map(([family, weight, file]) =>
         `@font-face{font-family:'${family}';font-style:normal;font-weight:${weight};font-display:optional;src:url(${fontFile(file)}) format('woff2')}`),
