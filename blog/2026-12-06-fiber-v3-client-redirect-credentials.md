@@ -229,7 +229,8 @@ to the built-in six, which stay. The last line kept the key, because port 3000
 is still the same host to the client.
 
 Put the client-wide call on the line after the `SetHeader` for the key. Then a
-redirect limit added to that client later cannot carry the key to another host.
+redirect limit added to that client later cannot carry the key beyond the
+original host name, its other ports and its subdomains.
 
 My rule from this run: every header you set that holds a secret and is not one
 of the six gets its name in `SetRedirectSensitiveHeaders` on the same client.
