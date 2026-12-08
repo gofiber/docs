@@ -44,6 +44,7 @@ Express's routing and middleware model, written in Go on Fasthttp instead of net
 - Finish: a polished product page with bold, confident visuals. Apple's product pages and Stripe set the finish bar; they are references for craft, not looks to copy (user, 2026-12-05).
 - Identity comes from Fiber itself: the wordmark, its cyan and real Fiber code carry the page. No borrowed object stands in for the product, such as a shipping label, a circuit board or a book (user, 2026-12-05, after turning down directions built on each).
 - Scrolling never pins: motion follows the scroll while the page keeps moving, and no section holds the page still (user, 2026-12-05).
+- No exploded views or other diagram-style visuals of layers and code as the page's centrepiece: they read as too technical and abstract. The page tells a clear product story with real code and data instead (user, 2026-12-08, after turning down three exploded-view mockups).
 
 ## Evidence on Hand
 
