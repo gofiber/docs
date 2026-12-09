@@ -12,6 +12,7 @@
   "v3_spnego_v0.x.x",
   "v3_socketio_v1.x.x",
   "v3_sentry_v1.x.x",
+  "v3_pydanticai_v0.x.x",
   "v3_prometheus_v0.x.x",
   "v3_paseto_v1.x.x",
   "v3_otelfiber_v2.x.x",
