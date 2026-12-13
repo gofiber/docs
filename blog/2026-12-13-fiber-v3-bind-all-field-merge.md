@@ -155,9 +155,9 @@ The keys are sorted because the `/v2` handler answers with a `fiber.Map`.
   into a `500`, even after `c.Bind().WithAutoHandling()`. The first test that
   hits the route catches it.
 - A body without a `Content-Type` is skipped without a word. With the default
-  order the query string then fills the fields; with `"uri,body"` the client
-  gets a struct full of nils. A `Content-Type: text/plain` body fails with
-  `422`.
+  order the query string then fills the fields; with `"uri,body"` only
+  `Account` arrives, from the path, and `Email` and `Digest` stay nil. A
+  `Content-Type: text/plain` body fails with `422`.
 - The admin tool from the start no longer reaches this route. Its parameters
   are ignored, so it has to send a body or get a route of its own that binds
   the query string.
