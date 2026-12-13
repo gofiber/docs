@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="372" viewBox="0 0 800 372" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+<title>Bind().All() fills each field from the first source with a non-zero value</title>
+<rect width="100%" height="100%" rx="10" fill="#ffffff"/>
+<text x="24" y="32" font-size="15" fill="#1f2328" font-weight="bold">One request, five binds, one merged struct</text>
+<text x="24" y="54" font-size="13" fill="#57606a">Sources run left to right. A field takes the first non-zero value and keeps it.</text>
+<text x="162" y="82" text-anchor="middle" fill="#1f2328" font-weight="bold">1. uri</text>
+<text x="214" y="82" text-anchor="middle" fill="#8c959f">&#8594;</text>
+<text x="266" y="82" text-anchor="middle" fill="#1f2328" font-weight="bold">2. body</text>
+<text x="318" y="82" text-anchor="middle" fill="#8c959f">&#8594;</text>
+<text x="370" y="82" text-anchor="middle" fill="#1f2328" font-weight="bold">3. query</text>
+<text x="422" y="82" text-anchor="middle" fill="#8c959f">&#8594;</text>
+<text x="474" y="82" text-anchor="middle" fill="#1f2328" font-weight="bold">4. header</text>
+<text x="526" y="82" text-anchor="middle" fill="#8c959f">&#8594;</text>
+<text x="578" y="82" text-anchor="middle" fill="#1f2328" font-weight="bold">5. cookie</text>
+<text x="710" y="82" text-anchor="middle" fill="#1f2328" font-weight="bold">result</text>
+<text x="24" y="123" fill="#1f2328">Account</text>
+<rect x="114" y="100" width="96" height="36" rx="6" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="162" y="123" text-anchor="middle" fill="#1a7f37">acme</text>
+<rect x="218" y="100" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="322" y="100" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="426" y="100" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="530" y="100" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="650" y="100" width="120" height="36" rx="6" fill="#ffffff" stroke="#1f2328"/>
+<text x="710" y="123" text-anchor="middle" fill="#1f2328">acme</text>
+<text x="24" y="167" fill="#1f2328">Email</text>
+<rect x="114" y="144" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="218" y="144" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="266" y="167" text-anchor="middle" fill="#8c959f" text-decoration="line-through">false</text>
+<rect x="322" y="144" width="96" height="36" rx="6" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="370" y="167" text-anchor="middle" fill="#1a7f37">true</text>
+<rect x="426" y="144" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="530" y="144" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="650" y="144" width="120" height="36" rx="6" fill="#ffffff" stroke="#1f2328"/>
+<text x="710" y="167" text-anchor="middle" fill="#1f2328">true</text>
+<text x="24" y="211" fill="#1f2328">Digest</text>
+<rect x="114" y="188" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="218" y="188" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="266" y="211" text-anchor="middle" fill="#8c959f" text-decoration="line-through">0</text>
+<rect x="322" y="188" width="96" height="36" rx="6" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="370" y="211" text-anchor="middle" fill="#1a7f37">24</text>
+<rect x="426" y="188" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="530" y="188" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="650" y="188" width="120" height="36" rx="6" fill="#ffffff" stroke="#1f2328"/>
+<text x="710" y="211" text-anchor="middle" fill="#1f2328">24</text>
+<text x="24" y="255" fill="#1f2328">Plan</text>
+<rect x="114" y="232" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="218" y="232" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="322" y="232" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="426" y="232" width="96" height="36" rx="6" fill="#dafbe1" stroke="#1a7f37"/>
+<text x="474" y="255" text-anchor="middle" fill="#1a7f37">enterprise</text>
+<rect x="530" y="232" width="96" height="36" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="650" y="232" width="120" height="36" rx="6" fill="#ffffff" stroke="#1f2328"/>
+<text x="710" y="255" text-anchor="middle" fill="#1f2328">enterprise</text>
+<text x="24" y="300" font-size="13" fill="#57606a">Crossed out: a zero value is bound, then ignored, and the next source fills the field.</text>
+<text x="24" y="322" font-size="13" fill="#57606a">Request: PATCH /v1/accounts/acme/settings?email=true&amp;digest=24</text>
+<text x="24" y="342" font-size="13" fill="#57606a">with body {"email":false,"digest":0} and header Plan: enterprise</text>
+</svg>
