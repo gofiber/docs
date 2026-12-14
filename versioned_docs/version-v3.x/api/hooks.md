@@ -21,7 +21,7 @@ Fiber lets you run custom callbacks at specific points in the routing lifecycle.
 - [OnPostShutdown](#onpostshutdown)
 - [OnMount](#onmount)
 
-Hooks of one kind run in the order you registered them. At startup, `OnListen` runs first, then `OnPreStartupMessage`, the banner and `OnPostStartupMessage`. At shutdown, `OnPreShutdown` runs before the server drains its connections and `OnPostShutdown` after. A `GracefulContext` that is done while the app is still starting up starts the shutdown as soon as the app has its listener, so the two sequences can overlap: the shutdown hooks can run while the startup hooks are still running, also for a context that was already done when `Listen` was called (see [Server Shutdown](./fiber.md#server-shutdown)). What a returned error does depends on the hook; see [Errors returned by hooks](#errors-returned-by-hooks).
+Hooks of one kind run in the order you registered them. At startup, `OnListen` runs first, then `OnPreStartupMessage`, the banner and `OnPostStartupMessage`. At shutdown, `OnPreShutdown` runs before the server drains its connections and `OnPostShutdown` after. A `GracefulContext` that is done while the app is still starting up starts the shutdown as soon as the app has its listener, and a `Shutdown` call made then starts it at once, so the two sequences can overlap: the shutdown hooks can run while the startup hooks are still running, also for a context that was already done, or a `Shutdown` call made, before `Listen` was called (see [Server Shutdown](./fiber.md#server-shutdown)). What a returned error does depends on the hook; see [Errors returned by hooks](#errors-returned-by-hooks).
 
 ## Constants
 
@@ -44,7 +44,11 @@ type OnMountHandler = func(*App) error
 
 Runs after each route is registered. The callback receives the route so you can inspect its properties.
 
-A registration that covers several methods runs the hook once per method: `Add` runs it once for each method it lists, and `Use` and `All` once for each entry of `RequestMethods`. Fiber also runs it for every `HEAD` route it generates for a `GET` route, which happens when the app starts or when [`RebuildTree`](./app.md#rebuildtree) runs.
+A registration that covers several methods runs the hook once per method: `Add` runs it once for each method it lists, and `Use` and `All` once for each entry of `RequestMethods`. Fiber also runs it for every `HEAD` route it generates for a `GET` route, which happens when the app starts or when [`RebuildTree`](./app.md#rebuildtree) runs. If the hook returns an error for one of those, Fiber panics with it, and the generated routes not yet notified, that one included, are notified the next time the app starts or `RebuildTree` runs.
+
+:::note
+The callback runs after the router lock is released and receives a snapshot of the route, so it may call other `App` methods such as `GetRoute` or `GetRoutes`. `Name` does not deadlock there either, but it names the app's latest registration, not the route passed to the hook: to name a generated `HEAD` route, name its `GET` route before the app starts. Assigning a field of the snapshot does not change the route, but its slices, such as `Handlers` and `Params`, and its annotation values are shared with the route, so treat them as read-only.
+:::
 
 ```go title="Signature"
 func (h *Hooks) OnRoute(handler ...OnRouteHandler)
@@ -53,6 +57,10 @@ func (h *Hooks) OnRoute(handler ...OnRouteHandler)
 ## OnName
 
 Runs when a route is named. The callback receives the route.
+
+:::note
+Like `OnRoute`, it runs after the router lock is released and receives a snapshot of the route.
+:::
 
 :::caution
 `OnName` only works with named routes, not groups.

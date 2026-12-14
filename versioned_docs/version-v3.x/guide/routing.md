@@ -24,7 +24,7 @@ A route ties together an HTTP method, a path, and one or more handlers. Hover or
 
 `Get` is the [routing method](#route-handlers), `"/users/:id"` is the [route path](#paths) (the resource, in REST terms) with `:id` a [route parameter](#parameters), and `func(c fiber.Ctx) error` is the [handler](#handler-types) (or [middleware](#middleware)) run when the route matches.
 
-Want to see matching happen? Fire requests at your own route table in the interactive [Route Matcher](../extra/route-matcher.md).
+To see matching happen, fire requests at your own route table in the interactive [Route Matcher](../extra/route-matcher.md).
 
 ## Route Handlers
 
@@ -54,7 +54,7 @@ Beyond the native `func(fiber.Ctx)` forms, Fiber also adapts Express-style, `net
 
 ## Get vs Use vs All
 
-`Get` (and the other method helpers like `Post` and `Put`) match a **single HTTP method** at an **exact path**. `All` matches an **exact path** across **every** HTTP method. `Use` registers **middleware** that matches by **prefix** and runs in **declaration order**, calling [`c.Next()`](../api/ctx.md#next) to continue the chain.
+`Get` (and the other method helpers like `Post` and `Put`) match a single HTTP method at an exact path. `All` matches an exact path across every HTTP method. `Use` registers middleware that matches by prefix and runs in declaration order, calling [`c.Next()`](../api/ctx.md#next) to continue the chain.
 
 <Tabs>
 <TabItem value="get" label="Get (one method)">
@@ -140,7 +140,9 @@ Attach several handlers in a single registration: list the route-specific middle
 
 ```go
 app.Get("/users/:id",
-    func(c fiber.Ctx) error { // 1: require authentication
+    func(c fiber.Ctx) error { // 1: require authentication (placeholder)
+        // Any client can send this header: verify the credential itself in a
+        // real app, for example with the keyauth or basicauth middleware
         if c.Get("Authorization") == "" {
             return c.SendStatus(fiber.StatusUnauthorized) // returns without c.Next(): stops here
         }
@@ -168,11 +170,11 @@ app.Get("/users/:id",
 | `All`          | every method    | exact                                      | one path, any verb            |
 | `Use`          | every method    | prefix (slash boundary); all paths if none given | middleware, mounting sub-apps |
 
-A path that exists only for a different method returns **405 Method Not Allowed** with an `Allow` header that lists the methods it does answer; a path that matches no route at all (including one rejected by a [constraint](#constraints)) returns **404 Not Found**. Middleware registered with `Use` runs for these requests too, unless [`SkipUnmatchedRoutes`](../api/fiber.md#skipunmatchedroutes) is enabled, which answers them before the middleware chain runs, except for CORS preflight requests, which still go through it.
+A path that exists only for a different method returns 405 Method Not Allowed with an `Allow` header that lists the methods it does answer; a path that matches no route at all (including one rejected by a [constraint](#constraints)) returns 404 Not Found. Middleware registered with `Use` runs for these requests too, unless [`SkipUnmatchedRoutes`](../api/fiber.md#skipunmatchedroutes) is enabled, which answers them before the middleware chain runs, except for CORS preflight requests, which still go through it.
 
 ## Paths
 
-A route path paired with an HTTP method defines an endpoint. It can be a plain **string** or a **pattern**.
+A route path paired with an HTTP method defines an endpoint. It can be a plain string or a pattern.
 
 ```go
 // This route path will match requests to the root route, "/":
@@ -208,17 +210,23 @@ Before a request is matched, Fiber normalizes its path as [RFC 3986 Section 6.2.
 
 Middleware mounted on a prefix therefore sees these spellings of a path under it, and [`c.Path()`](../api/ctx.md#path) returns the normalized path. Decoding happens exactly once: `/%2570rivate` is matched as `/%2570rivate` by default and as `/%70rivate` with `UnescapePath`, and neither becomes `/private`. Nor can a stray `%` forge an escape out of the bytes after it, so by default `c.Path()` never holds an escape of an unreserved character: the router decoded the genuine ones, and `/%%370rivate` is matched as `/%2570rivate`, never as `/%70rivate` or `/private`. Since that `%25` appears only next to a decoded escape, a route parameter holding a stray `%` comes out the same however the rest of the path is spelled: `/files/100%` and `/files/./100%` both give `c.Params("name")` the value `100%`. It is still not a path to percent-decode again: an escape the router kept, such as `%2F`, is meant to stay one, and decoding it would make `/private%2Fsecret` into `/private/secret`. [`c.OriginalURL()`](../api/ctx.md#originalurl) still returns the request target as the client sent it.
 
+A request target that begins with `/` is a path ([RFC 9112 Section 3.2.1](https://www.rfc-editor.org/rfc/rfc9112#section-3.2.1)): the whole target is the path and the host is the `Host` header, whatever the query or fragment holds. `GET //internal.example.com/data?x=:// HTTP/1.1` with `Host: other.example` is matched as `//internal.example.com/data` and has the host `other.example`, so `c.Host()`, `c.Path()` and the middleware that read them agree with a plain request. Only an absolute-form target, which begins with a scheme (`GET http://internal.example.com/data`), carries its own host ([Section 3.2.2](https://www.rfc-editor.org/rfc/rfc9112#section-3.2.2)). A request without a `Host` header is read the same way. A `Host` header that names no valid host leaves the request without one: `c.Host()` is empty for it, and the first segment of the path is never taken for a host. The server itself answers `400 Bad Request`, before Fiber sees the request, when it cannot read the first segment of such a target as a host while the target holds `://` or the request has no `Host` header (`GET //a:b/x?q=://`): only a segment that is a valid host reaches Fiber as a path. A `Host` header that names no valid host is not answered with `400` for such a target, as it is for a plain one ([RFC 9112 Section 3.2](https://www.rfc-editor.org/rfc/rfc9112#section-3.2) asks for it): fasthttp takes the host from the target and never parses the header, so Fiber serves the request as one without a host, `c.Host()` is empty and the host checks refuse it.
+
 ## Parameters
 
 Route parameters are dynamic segments in a path, either named or unnamed, used to capture values from the URL. Retrieve them with the [Params](../api/ctx.md#params) function using the parameter name or, for unnamed parameters, the wildcard (`*`) or plus (`+`) symbol with an index.
 
 The characters `:`, `+`, and `*` introduce parameters. Append `?` to a named parameter to make it optional. `+` is a greedy, required wildcard (it must match at least one character); `*` is a greedy, optional wildcard (it can match nothing).
 
+:::note Coming from `net/http`
+Fiber does not read the patterns of `net/http`'s `ServeMux`: it registers `/users/{id}` as literal text, which matches no request. Write `{id}` as `:id`, `{path...}` as `*` and drop `{$}`, since a Fiber route matches its path exactly. A middleware mounted with `Use` matches every path under its prefix instead, so one that stood behind `{$}` has to compare `c.Path()` itself. Register the method with its own function, `app.Get("/users", h)`, rather than in the path: `"GET /users"` is registered as literal text as well.
+:::
+
 An optional parameter makes only its value optional, never the text around it: literal characters after it must still be present. `/user/:name?/books` matches `/user/john/books` and `/user//books`, but not `/user/books`, so register a second route for the shorter form. At the end of a path the slash before the parameter can be left out as well: `/user/:name?` matches `/user`, `/user/` and `/user/john`. An optional parameter followed by a single character stays within its path segment: `/file/:name?.:ext` matches `/file/b.txt` but not `/file/a/b.txt`.
 
 If an optional parameter sits directly before another parameter and the value it consumed makes the rest of the pattern fail, Fiber retries it as empty: `/:a?:b` matches `/x` with `a` empty and `b` set to `x`. Matching allows at most 16 such retries per route to bound the work for adjacent optional parameters. A route that needs more retries does not match, even if a valid assignment exists. Greedy wildcards do not participate in these retries, and a value that fails its constraint is not retried as empty.
 
-A `Use`, `Group` or mount prefix whose only wildcard is followed only by literal text, such as `/api/*/admin`, covers every path in which that text ends a path segment, such as `/api/acme/admin/admins`, and so does a prefix without wildcards whose last segment holds one named parameter, without a constraint or `?`, followed by literal text, such as `/files/:name.json` for `/files/a.json.json/raw`; an optional or constrained parameter, or two parameters in one segment, still end at the first copy of the text. In other prefix shapes, such as `/api/*/admin/:id` or `/*/+/admin`, a wildcard ends where the router guesses and can miss paths that a route below the prefix answers, and with `StrictRouting` such a prefix keeps its trailing slash. Use a named parameter there, in the prefix and in the routes below it, as in `/api/:tenant/admin/:id`.
+A `Use`, `Group` or mount prefix whose only wildcard is followed only by literal text, such as `/api/*/admin`, covers every path in which that text ends a path segment, such as `/api/acme/admin/admins`, and so does a prefix without wildcards whose last segment holds one named parameter, without a constraint or `?`, followed by literal text, such as `/files/:name.json` for `/files/a.json.json/raw`; an optional or constrained parameter, or two parameters in one segment, still end at the first copy of the text. On every route, not only in a prefix, such a named parameter also ends where its literal text ends the path segment when a `/` and another parameter or wildcard follow the text, as in `/files/:name.json/*` or `/files/:name.json/:part`, so a guard of that shape, or one on `/*` in a `Group` or sub-app on `/files/:name.json`, covers every path that `/files/:name.json/raw` answers. In other prefix shapes, such as `/api/*/admin/:id` or `/*/+/admin`, a wildcard ends where the router guesses and can miss paths that a route below the prefix answers, and with `StrictRouting` such a prefix keeps its trailing slash. Use a named parameter there, in the prefix and in the routes below it, as in `/api/:tenant/admin/:id`.
 
 <Tabs>
 <TabItem value="named" label="Named, optional, greedy">
@@ -332,7 +340,7 @@ Fiber's routing is inspired by Express but intentionally omits regex route patte
 Route constraints execute when a match has occurred to the incoming URL and the URL path is tokenized into route values by parameters. The feature was introduced in `v2.37.0` and inspired by [.NET Core](https://docs.microsoft.com/en-us/aspnet/core/fundamentals/routing?view=aspnetcore-6.0#route-constraints).
 
 :::caution
-Constraints are matching rules, not input validation: if a value fails a constraint, the route simply does not match and Fiber returns **404 Not Found**.
+Constraints are matching rules, not input validation: if a value fails a constraint, the route does not match and Fiber returns 404 Not Found.
 :::
 
 | Constraint        | Example                          | Example matches                                                                             |
@@ -350,14 +358,14 @@ Constraints are matching rules, not input validation: if a value fails a constra
 | range(min,max)    | `:age<range(18,120)>`            | 91 (Integer value must be at least 18 but no more than 120)                                 |
 | alpha             | `:name<alpha>`                   | Rick (String must consist of one or more letters: a-z in either case, and other Unicode letters when the path reaches the router as UTF-8, which a percent-encoded path does only with [`UnescapePath`](../api/fiber.md#unescapepath) enabled) |
 | datetime          | `:dob<datetime(2006\\-01\\-02)>` | 2005-11-01                                                                                  |
-| regex(expression) | `:date<regex(\d{4}-\d{2}-\d{2})>` | 2022-08-27 (Must match regular expression)                                                  |
+| regex(expression) | `:date<regex(^\d{4}-\d{2}-\d{2}$)>` | 2022-08-27 (Must match regular expression; without `^` and `$` it may match any part of the value) |
 
 The length constraints (`minLen`, `maxLen`, `len` and `betweenLen`) count bytes, not characters, of the value the router matched: a non-ASCII character counts as its UTF-8 bytes, or as its longer `%XX` form while the path keeps it percent-encoded, which is the default (see [`UnescapePath`](../api/fiber.md#unescapepath)).
 
-Constraint names and arguments are always taken from the pattern as written, even with the default case-insensitive routing: `:code<regex([A-Z]{2})>` keeps matching uppercase codes only, a `datetime` layout keeps its `T` and `Z`, and a custom constraint registered under a mixed-case name is found. A built-in name matches in any letter case (`minLen(4)` and `MinLen(4)` are the same constraint), while a custom constraint name must match exactly.
+Constraint names and arguments are always taken from the pattern as written, even with the default case-insensitive routing: `:code<regex(^[A-Z]{2}$)>` keeps matching uppercase codes only, a `datetime` layout keeps its `T` and `Z`, and a custom constraint registered under a mixed-case name is found. A built-in name matches in any letter case (`minLen(4)` and `MinLen(4)` are the same constraint), while a custom constraint name must match exactly.
 
 :::note
-A constraint with a missing or malformed argument (`:id<min>` or `:id<min(abc)>`) never matches, so the route answers **404** for every request. A name that is neither built in nor a registered [custom constraint](#custom-constraint) is ignored and leaves the parameter unconstrained, so a misspelled constraint does not reject anything. Only `regex(...)` expressions are checked when the route is registered: an invalid one panics.
+A constraint with a missing or malformed argument (`:id<min>` or `:id<min(abc)>`) never matches, so the route answers 404 for every request. A name that is neither built in nor a registered [custom constraint](#custom-constraint) is ignored and leaves the parameter unconstrained, so a misspelled constraint does not reject anything. Only `regex(...)` expressions are checked when the route is registered: an invalid one panics.
 :::
 
 #### Examples
@@ -402,8 +410,10 @@ app.Get("/:test<min(100);maxLen(5)>", func(c fiber.Ctx) error {
 
 Fiber precompiles the regex when registering routes, so the pattern is matched (not recompiled) on each request. To compile patterns with another regex engine, set [`RegexHandler`](../api/fiber.md#regexhandler); see [Make Fiber Faster](./faster-fiber.md#alternative-regex-engines-for-regex-constraints).
 
+With the default engine, the expression is matched the way [`regexp.MatchString`](https://pkg.go.dev/regexp#Regexp.MatchString) matches: it may match any part of the value, so `regex(\d+)` also lets `1abc` and `abc1` through. Anchor it with `^` and `$` to match the whole value, as the example does. A custom `RegexHandler` matches as its engine does.
+
 ```go
-app.Get(`/:date<regex(\d{4}-\d{2}-\d{2})>`, func(c fiber.Ctx) error {
+app.Get(`/:date<regex(^\d{4}-\d{2}-\d{2}$)>`, func(c fiber.Ctx) error {
     return c.SendString(c.Params("date"))
 })
 
@@ -411,6 +421,9 @@ app.Get(`/:date<regex(\d{4}-\d{2}-\d{2})>`, func(c fiber.Ctx) error {
 // Not Found
 
 // curl -X GET http://localhost:3000/test
+// Not Found
+
+// curl -X GET http://localhost:3000/x2022-08-27y
 // Not Found
 
 // curl -X GET http://localhost:3000/2022-08-27
@@ -445,12 +458,12 @@ app.Get("/:test<int>?", func(c fiber.Ctx) error {
 Custom constraints can be added to Fiber using the `app.RegisterCustomConstraint` method. Your constraints have to be compatible with the `CustomConstraint` interface.
 
 :::caution
-Attention, custom constraints can now override built-in constraints. If a custom constraint has the same name as a built-in constraint, the custom constraint will be used instead. This allows for more flexibility in defining route parameter constraints. The built-in names are available as constants, for example `fiber.ConstraintInt`, `fiber.ConstraintMinLen` and `fiber.ConstraintRegex`.
+Custom constraints can override built-in constraints: if a custom constraint has the same name as a built-in constraint, the custom constraint is used instead. The built-in names are available as constants, for example `fiber.ConstraintInt`, `fiber.ConstraintMinLen` and `fiber.ConstraintRegex`.
 :::
 
 Add external constraints when you need stricter rules, such as verifying that a parameter is a valid ULID.
 
-Register a custom constraint before the routes that use it: a route is parsed when it is registered, so a route registered earlier is left without the constraint. Custom constraints registered on a sub-app keep applying to its routes once the sub-app is mounted, and the app that mounts it can use its own constraints in the mount prefix. A parameter in the prefix of a plain mount routes as usual, but the sub-app's own `ErrorHandler` and `Views` are found only under a literal prefix (see [Mounting](../api/app.md#mounting)).
+Register a custom constraint before the routes that use it: a route is parsed when it is registered, so a route registered earlier is left without the constraint. Custom constraints registered on a sub-app keep applying to its routes once the sub-app is mounted, and the app that mounts it can use its own constraints in the mount prefix. When both register a constraint under the same name, or one overrides a built-in, each parameter keeps the constraint of the app that wrote it: the mount prefix matches what middleware on that prefix matches. A name a route's own app does not register is resolved by the apps it is mounted into, never by an app mounted beside it. The mount prefix is the exception: a name in it that the mounting app does not register takes the sub-app's constraint in the mounted routes, so register it on the app that writes the prefix. A parameter in the prefix of a plain mount routes as usual, but the sub-app's own `ErrorHandler` and `Views` are found only under a literal prefix (see [Mounting](../api/app.md#mounting)).
 
 ```go
 // CustomConstraint is an interface for custom constraints
@@ -589,7 +602,7 @@ func main() {
 }
 ```
 
-More information about this in our [Grouping Guide](./grouping.md).
+See the [Grouping Guide](./grouping.md) for more.
 
 ### Route
 
@@ -604,7 +617,7 @@ app.Route("/api/v1", func(r fiber.Router) {
 
 ### RouteChain
 
-When several HTTP methods share the **same path**, [`RouteChain`](../api/app.md#routechain) lets you declare the path once and chain the verb handlers. Handlers run in the order you declare them, so an `All` declared before the verb handlers runs ahead of them on that path, acting as route-specific middleware.
+When several HTTP methods share the same path, [`RouteChain`](../api/app.md#routechain) lets you declare the path once and chain the verb handlers. Handlers run in the order you declare them, so an `All` declared before the verb handlers runs ahead of them on that path as route-specific middleware.
 
 ```go
 app.RouteChain("/events").
@@ -642,7 +655,7 @@ app.Head("/users/:id", func(c fiber.Ctx) error {
 })
 ```
 
-The replacement covers the `GET` routes of the same app registered with the same [`Domain`](../api/app.md#domain) pattern, or with none. A `HEAD` route on another `Domain` pattern, or in a mounted sub-app, keeps its place in the route order instead: the generated route of a `GET` route registered before it runs first, so register or mount it ahead of that `GET` route when it has to answer first.
+The replacement covers the `GET` routes of the same app registered with the same [`Domain`](../api/app.md#domain) pattern, or with none. The path has to be the same pattern. Its letter case does not matter under the default case-insensitive routing, but a pattern with other [constraints](#constraints), such as `:id<regex(^\D+$)>` beside `:id<regex(^\d+$)>`, or one that escapes what the other reads as a parameter (`/files/\:id`), is another path: its `GET` routes keep their generated routes. A `HEAD` route on another `Domain` pattern, or in a mounted sub-app, keeps its place in the route order instead: the generated route of a `GET` route registered before it runs first, so register or mount it ahead of that `GET` route when it has to answer first.
 
 To opt out globally, start the app with `DisableHeadAutoRegister`:
 
@@ -656,7 +669,7 @@ app := fiber.New(fiber.Config{DisableHeadAutoRegister: true})
 app.Get("/users/:id", handler) // HEAD /users/:id now returns 405 unless you add it manually.
 ```
 
-Each app decides for its own routes. A mounted sub-app that sets `DisableHeadAutoRegister`, or that leaves `HEAD` out of its `RequestMethods`, gets no automatic `HEAD` routes when it is mounted, so a `HEAD` request for its routes answers **405** even though the app it is mounted in registers them for its own routes. A sub-app that does not serve `HEAD` registers its middleware only for the methods it serves, so a synthesized `HEAD` route would run its handlers without that middleware. A sub-app mounted on a [`Domain`](../api/app.md#domain) follows the same rule. The app mounted on decides as well: one that sets `DisableHeadAutoRegister` takes no automatic `HEAD` routes from the apps mounted into it, whether or not they would register their own, since a guard it registered with `Get`, such as `app.Get("/admin/*", auth)`, has no `HEAD` companion to run in front of them. Register such a guard with `Use`, or add the `HEAD` routes yourself.
+Each app decides for its own routes. A mounted sub-app that sets `DisableHeadAutoRegister`, or that leaves `HEAD` out of its `RequestMethods`, gets no automatic `HEAD` routes when it is mounted, so a `HEAD` request for its routes answers 405 even though the app it is mounted in registers them for its own routes. A sub-app that does not serve `HEAD` registers its middleware only for the methods it serves, so a synthesized `HEAD` route would run its handlers without that middleware. A sub-app mounted on a [`Domain`](../api/app.md#domain) follows the same rule. The app mounted on decides as well: one that sets `DisableHeadAutoRegister` takes no automatic `HEAD` routes from the apps mounted into it, whether or not they would register their own, since a guard it registered with `Get`, such as `app.Get("/admin/*", auth)`, has no `HEAD` companion to run in front of them. Register such a guard with `Use`, or add the `HEAD` routes yourself.
 
 Auto-generated `HEAD` routes participate in every router scope, including `Group` hierarchies, mounted sub-apps, parameterized and wildcard paths, and static file helpers. They also appear in route listings such as `app.Stack()` so tooling sees both the `GET` and `HEAD` entries.
 

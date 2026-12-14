@@ -62,6 +62,8 @@ Unlike Express, Fiber does not strip the mount prefix. Inside the mounted app, `
 
 Passing a slice of prefixes mounts the sub-app under each of them (`app.Use([]string{"/john", "/jane"}, micro)`). Mounting an app onto itself panics.
 
+An app takes in the apps mounted on it when it starts, which [`Listen`](./fiber.md#listen), [`Handler`](#handler) and [`Test`](#test) do: it copies their routes into its own router, in the place of the mount. So mount sub-apps, and register their routes, before the app that serves them starts. An app mounted on one that has already started is taken in the next time that app starts, which [`RebuildTree`](#rebuildtree) does not do; routes and apps added to a sub-app after the app above it took it in do not reach that app.
+
 :::note
 The routes of a mounted app are matched under the settings of the top-level app, at every nesting depth: its [`CaseSensitive`](./fiber.md#casesensitive), [`StrictRouting`](./fiber.md#strictrouting) and [`UnescapePath`](./fiber.md#unescapepath) apply, not the sub-app's own and not those of the app it is mounted on. A sub-app that relies on one of them for its routes needs the top-level app to set it too. The settings that handlers read at request time, such as `JSONEncoder`, `StructValidator` and `PassLocalsToViews`, and those of the server itself, such as `BodyLimit`, come from the top-level app as well.
 
@@ -175,6 +177,8 @@ type Register interface {
     Add(methods []string, handler any, handlers ...any) Register
 
     RouteChain(path string) Register
+
+    Name(name string) Register
 }
 ```
 
@@ -251,12 +255,14 @@ The pattern can contain parameters prefixed with `:`. Use [`DomainParam`](#domai
 
 Groups offer `Domain` too: `api.Domain("api.example.com")` keeps the group prefix and adds the host filter.
 
+`Domain` routes on the hostname the client sends, so it is not access control: any client can send `Host: admin.example.com`. Put authentication in front of a domain's routes as you would for any other route; in the example below it belongs in the `admin.Use` middleware, which only sets a header there.
+
 Routes for one path registered through different `Domain` patterns stay separate routes, each with its own name and automatic `HEAD` route, even when they are registered one after another; [`c.Endpoint()`](./ctx.md#endpoint) reports a `Domain` route only for a hostname its pattern matches.
 
-Domain routing has **zero performance impact** on routes that don't use it — the hostname check is applied as a handler wrapper, not a change to the core router.
+Domain routing has zero performance impact on routes that don't use it: the hostname check is applied as a handler wrapper and does not change the core router.
 
 :::note
-Because domain filtering is applied at handler-execution time (not during route matching), Fiber's `405 Method Not Allowed` logic may advertise methods from domain-scoped routes even when the requesting host does not match the domain pattern. This is a known trade-off of the handler-wrapping approach — it avoids core router changes while keeping non-domain routes unaffected.
+Because domain filtering is applied at handler-execution time (not during route matching), Fiber's `405 Method Not Allowed` logic may advertise methods from domain-scoped routes even when the requesting host does not match the domain pattern. This is a known trade-off of the handler-wrapping approach, which avoids core router changes and keeps non-domain routes unaffected.
 :::
 
 :::note
@@ -554,6 +560,10 @@ This method retrieves a route by its name.
 
 The returned `Route` can be inspected or used to generate a URL directly with `route.URL(params)`. When no route has that name, `GetRoute` returns the zero `Route`, and its `URL` method returns `ErrNotFound`.
 
+When several routes share a name, `GetRoute` returns the first in the order of [`Stack`](#stack): by `RequestMethods`, and then by position, where the routes of a mounted app take the place of its mount when the app starts. It looks the name up in an index built with the route tree, as [`GetRouteURL`](./ctx.md#getrouteurl) and [`Redirect().Route`](./redirect.md#route) do, so name routes with [`Name`](#name). A name written to a `Route` from [`Stack`](#stack) is found too, but once the route tree is built, when the app starts or [`RebuildTree`](#rebuildtree) runs, a later route that already had that name can be returned in its place.
+
+The `Route` is a copy, so changing its fields never changes the app. `Handlers` and `Params` still share their backing arrays with the app, and the values stored with [`Annotate`](#annotate) are shared with every copy, so do not modify them.
+
 ```go title="Signature"
 func (app *App) GetRoute(name string) Route
 ```
@@ -638,6 +648,8 @@ func (app *App) GetRoutes(filterUseOption ...bool) []Route
 
 When `filterUseOption` is set to `true`, it filters out routes registered by middleware.
 
+Like [`GetRoute`](#getroute), every returned `Route` is a copy taken under the router lock.
+
 ```go title="Example"
 package main
 
@@ -680,6 +692,56 @@ func main() {
 ```
 
 </details>
+
+### Annotate
+
+`Annotate` lets a package keep its own metadata on a route, the way the [OpenAPI middleware](../middleware/openapi.md) stores what `openapi.Doc` documents. It replaces the value stored under `key` on the routes of the latest registration of the router it is called on (the `App`, a `Group`, a `RouteChain` or a `Domain` router) with `update(current)`, where `current` is the value stored before, or `nil`. Like `Name`, it does nothing before that router's first registration, and like the [route management](#route-management) methods it is meant for setup: once the app serves, it races with handlers that read `c.Route().Annotation`. `update` runs once per route of the registration (a `Use` or a multi-method `Add` has one per method) while the router lock is held, so it must not call methods of the app such as `GetRoute`, `GetRoutes` or `Name`, which would deadlock. `Route.Annotation` returns the value stored under a key, or `nil`.
+
+```go title="Signature"
+func (app *App) Annotate(key any, update func(current any) any)
+func (grp *Group) Annotate(key any, update func(current any) any)
+func (r *Registering) Annotate(key any, update func(current any) any)
+func (r *Route) Annotation(key any) any
+```
+
+The domain router returned by [`Domain`](#domain) has the same `Annotate` method. It is not part of the `Router` or `Register` interfaces, so call it on the concrete value a registration returns, or assert an interface that has it.
+
+A stored value is shared by every copy of the route (the ones `GetRoute` and `GetRoutes` return, the snapshots hooks receive and the copies of a mounted app's routes), so it must never be modified in place: `update` builds a new value from `current` and returns it. Use an unexported key type, so the keys of two packages cannot clash:
+
+```go title="Example"
+type ownerKey struct{}
+
+app.Get("/users", listUsers)
+app.Annotate(ownerKey{}, func(current any) any { return "team-users" })
+
+for _, route := range app.GetRoutes(true) {
+    if owner, ok := route.Annotation(ownerKey{}).(string); ok {
+        log.Println(route.Path, owner)
+    }
+}
+```
+
+To document a route for OpenAPI, wrap its registration in `openapi.Doc`; see [Document a route](../middleware/openapi.md#document-a-route).
+
+### Route metadata
+
+A `Route` also tells where it came from:
+
+| Method | Returns |
+|:-------|:--------|
+| `IsMiddleware()` | `true` for a route registered with `Use` |
+| `IsAutoHead()` | `true` for a `HEAD` route Fiber derived from a `GET` route |
+| `GroupPrefix()`, `GroupName()` | The prefix and name of the group the route was registered through, or `""` |
+| `Domains()` | Every host pattern the route is behind, innermost first, or `nil` for every host. A request reaches the route only when its hostname matches all of them. A sub-app that has `Domain` routes of its own and is mounted on a `Domain` router has two |
+| `InnerHandlers()` | The handlers as registered. A domain router wraps each handler in a host check, which `Handlers` then holds; everywhere else both are the same chain |
+
+### RoutesRevision
+
+`RoutesRevision` returns a counter that increases whenever a route is added, removed, named or annotated. A consumer that derives something from the route table, as the OpenAPI middleware does with its cached document, compares it to the value it last saw instead of locking and scanning the table.
+
+```go title="Signature"
+func (app *App) RoutesRevision() uint64
+```
 
 ## Config
 
@@ -826,7 +888,7 @@ func main() {
 ```
 
 :::tip
-Prefer embedding `fiber.DefaultCtx` (by value or pointer) and constructing it with `fiber.NewDefaultCtx(app)`. Overridden methods are resolved on the concrete `CustomCtx` type Fiber stores for the request.
+Prefer embedding `fiber.DefaultCtx` (by value or pointer) and constructing it with `fiber.NewDefaultCtx(app)`. Overridden methods are resolved on the concrete `CustomCtx` type Fiber stores for the request. Routing does not go through an overridden `Path`: routes are matched, and route parameters taken, from the path Fiber normalized for the request, so the override changes what handlers and middleware read and not which route runs.
 :::
 
 ## RegisterCustomBinder
@@ -896,7 +958,7 @@ func main() {
 
 ## RegisterCustomConstraint
 
-`RegisterCustomConstraint` allows you to register custom constraints.
+`RegisterCustomConstraint` registers custom constraints.
 
 ```go title="Signature"
 func (app *App) RegisterCustomConstraint(constraint CustomConstraint)
@@ -998,7 +1060,7 @@ func main() {
 }
 ```
 
-A request body of unknown length, such as an `*os.File` or an `io.Pipe` reader (`httptest.NewRequest` gives it a `ContentLength` of `-1`, `http.NewRequest` one of `0`), is read and sent with its measured `Content-Length`.
+A request body of unknown length, such as an `*os.File` or an `io.Pipe` reader (`httptest.NewRequest` gives it a `ContentLength` of `-1`, `http.NewRequest` one of `0`), is read and sent with its measured `Content-Length`. A request whose `TransferEncoding` is `chunked` is sent chunked, without a `Content-Length`.
 
 A request with a `TLS` state, which `httptest.NewRequest` sets for an `https://` target, is served as a TLS connection: `c.Scheme()` is `https`, `c.Secure()` is `true` and `c.RequestCtx().TLSConnectionState()` returns that state.
 
@@ -1042,21 +1104,22 @@ Routes are normally defined before the app starts. You can also add or remove th
 
 ### RebuildTree
 
-The `RebuildTree` method is designed to rebuild the route tree and enable dynamic route registration. It returns a pointer to the `App` instance. GET routes registered since the last rebuild also receive their [automatic HEAD route](../guide/routing.md#automatic-head-routes) here.
+The `RebuildTree` method rebuilds the route tree and enables dynamic route registration. It returns a pointer to the `App` instance. GET routes registered since the last rebuild also receive their [automatic HEAD route](../guide/routing.md#automatic-head-routes) here.
 
 ```go title="Signature"
 func (app *App) RebuildTree() *App
 ```
 
-**Note:** Use this method with caution. It is **not** thread-safe and calling it can be very performance-intensive, so it should be used sparingly and only in development mode. Avoid using it concurrently.
+**Note:** This method is **not** thread-safe and calling it can be very performance-intensive. Use it sparingly and only in development mode, and avoid calling it concurrently.
 
-Here’s an example of how to define and register routes dynamically:
+Here's an example of how to define and register routes dynamically:
 
 ```go title="Example"
 package main
 
 import (
     "log"
+    "os"
 
     "github.com/gofiber/fiber/v3"
 )
@@ -1064,23 +1127,26 @@ import (
 func main() {
     app := fiber.New()
 
-    app.Get("/define", func(c fiber.Ctx) error {
-        // Define a new route dynamically
-        app.Get("/dynamically-defined", func(c fiber.Ctx) error {
+    // Development only: a route that changes the routes must not be reachable
+    // by clients in production, and rebuilding the tree is not safe while
+    // other requests are served
+    if os.Getenv("APP_ENV") == "development" {
+        app.Get("/define", func(c fiber.Ctx) error {
+            // Define a new route dynamically
+            app.Get("/dynamically-defined", func(c fiber.Ctx) error {
+                return c.SendStatus(fiber.StatusOK)
+            })
+
+            // Rebuild the route tree to register the new route
+            app.RebuildTree()
+
             return c.SendStatus(fiber.StatusOK)
         })
-
-        // Rebuild the route tree to register the new route
-        app.RebuildTree()
-
-        return c.SendStatus(fiber.StatusOK)
-    })
+    }
 
     log.Fatal(app.Listen(":3000"))
 }
 ```
-
-In this example, a new route is defined and then `RebuildTree()` is called to ensure the new route is registered and available.
 
 ### RemoveRoute
 
@@ -1096,6 +1162,7 @@ package main
 
 import (
     "log"
+    "os"
 
     "github.com/gofiber/fiber/v3"
 )
@@ -1103,28 +1170,27 @@ import (
 func main() {
     app := fiber.New()
 
-    app.Get("/api/feature-a", func(c fiber.Ctx) error {
-           app.RemoveRoute("/api/feature", fiber.MethodGet)
-           app.RebuildTree()
-           // Redefine route
-           app.Get("/api/feature", func(c fiber.Ctx) error {
-                   return c.SendString("Testing feature-a")
-           })
-
-           app.RebuildTree()
-           return c.SendStatus(fiber.StatusOK)
-    })
-    app.Get("/api/feature-b", func(c fiber.Ctx) error {
-           app.RemoveRoute("/api/feature", fiber.MethodGet)
-           app.RebuildTree()
-           // Redefine route
-           app.Get("/api/feature", func(c fiber.Ctx) error {
-                   return c.SendString("Testing feature-b")
-           })
-
-           app.RebuildTree()
-           return c.SendStatus(fiber.StatusOK)
-    })
+    // Development only, as for RebuildTree: these routes change the routes
+    if os.Getenv("APP_ENV") == "development" {
+        app.Get("/api/feature-a", func(c fiber.Ctx) error {
+            app.RemoveRoute("/api/feature", fiber.MethodGet)
+            // Redefine route
+            app.Get("/api/feature", func(c fiber.Ctx) error {
+                return c.SendString("Testing feature-a")
+            })
+            app.RebuildTree()
+            return c.SendStatus(fiber.StatusOK)
+        })
+        app.Get("/api/feature-b", func(c fiber.Ctx) error {
+            app.RemoveRoute("/api/feature", fiber.MethodGet)
+            // Redefine route
+            app.Get("/api/feature", func(c fiber.Ctx) error {
+                return c.SendString("Testing feature-b")
+            })
+            app.RebuildTree()
+            return c.SendStatus(fiber.StatusOK)
+        })
+    }
 
     log.Fatal(app.Listen(":3000"))
 }
@@ -1143,6 +1209,7 @@ func (app *App) RemoveRouteByName(name string, methods ...string)
 
 This method removes a route by function having `*Route` parameter. The `Path` field the function sees is the path as it was registered, not the normalized one.
 If no methods are specified, the route will be removed for all HTTP methods defined in the app. To limit removal to specific methods, provide them as additional arguments.
+The matcher receives a copy of each route, with its own `Handlers` and `Params`, so it may call other `App` methods, and writes to the copy and to those slices are discarded. Annotation values are still shared with the live route and must not be modified. A nil matcher panics.
 
 ```go title="Signature"
 func (app *App) RemoveRouteFunc(matchFunc func(r *Route) bool, methods ...string)
@@ -1177,12 +1244,16 @@ func (app *App) ReloadViews() error
 ```go title="Example"
 app := fiber.New(fiber.Config{Views: engine})
 
-app.Get("/dev/reload", func(c fiber.Ctx) error {
-    if err := app.ReloadViews(); err != nil {
-        return err
-    }
-    return c.SendString("Templates reloaded")
-})
+// Register the route in development only: anyone who reaches it can make the
+// server reload every template
+if os.Getenv("APP_ENV") == "development" {
+    app.Get("/dev/reload", func(c fiber.Ctx) error {
+        if err := app.ReloadViews(); err != nil {
+            return err
+        }
+        return c.SendString("Templates reloaded")
+    })
+}
 ```
 
 ### Render

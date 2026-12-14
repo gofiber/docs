@@ -4,7 +4,7 @@ id: static
 
 # Static
 
-The Static middleware serves assets such as **images**, **CSS**, and **JavaScript**. It answers `GET` and `HEAD` requests and passes every other method to the next handler.
+The Static middleware serves assets such as images, CSS, and JavaScript. It answers `GET` and `HEAD` requests and passes every other method to the next handler.
 
 :::info
 By default, it serves `index.html` when a directory is requested. Customize this behavior in the [Config](#config) options.
@@ -75,11 +75,18 @@ curl http://localhost:3000/static/john/doe # will show hello.html
 
 </details>
 
-### Serving files using os.DirFS
+### Serving files using an fs.FS
+
+Serve a directory through the `FS` option with `os.OpenRoot`, whose file system refuses a symbolic link that points outside the directory. `os.DirFS("files")` follows such a link, so a link inside `files` would serve, and with `Browse` list, whatever it points to.
 
 ```go
+root, err := os.OpenRoot("files")
+if err != nil {
+    log.Fatal(err)
+}
+
 app.Get("/files*", static.New("", static.Config{
-    FS:     os.DirFS("files"),
+    FS:     root.FS(),
     Browse: true,
 }))
 ```
@@ -118,15 +125,51 @@ curl http://localhost:3000/files/index.html
 
 </details>
 
+### Serving pre-compressed files
+
+```go
+app := fiber.New(fiber.Config{
+    CompressedFileSuffixes: map[string]string{
+        "gzip": ".gz",
+        "br":   ".br",
+        "zstd": ".zst",
+    },
+})
+
+app.Get("/assets*", static.New("./dist", static.Config{
+    Compress: true,
+}))
+```
+
+With `Compress`, a file that has a compressed copy next to it under the suffix of the requested encoding, such as `app.js.gz` for `app.js`, is served from that copy instead of being compressed again. Only a missing copy is compressed and written next to the file. Every `200`, `206` and `304` for a file then carries `Vary: Accept-Encoding`, whether this client got the file compressed, as stored, or a part of it, which `ByteRange` cuts from the stored file ([RFC 9110 §15.3.7](https://www.rfc-editor.org/rfc/rfc9110#section-15.3.7)), so a cache keeps the answers apart.
+
+- The suffixes are set on the app with `CompressedFileSuffixes`, not on the middleware. Only the `gzip`, `br` and `zstd` keys are allowed; entries you leave out or set to `""` fall back to Fiber's defaults (`.fiber.gz`, `.fiber.br`, `.fiber.zst`). Any other key, a suffix that is only whitespace or contains a path separator or `..`, or two suffixes that are equal case-insensitively make `fiber.New` panic.
+- A copy whose original was modified a second or more after it counts as stale and is overwritten with a new one, so compress the files after the build writes them.
+- Without `Compress`, the original is served and the copies are not used.
+
+<details>
+<summary>Test</summary>
+
+```sh
+curl -H "Accept-Encoding: gzip" --compressed http://localhost:3000/assets/app.js
+```
+
+</details>
+
 ### SPA (Single Page Application)
 
 ```go
-app.Use("/web", static.New("", static.Config{
-    FS: os.DirFS("dist"),
-}))
+// Serve dist through os.OpenRoot, unlike os.DirFS("dist"), so a symbolic
+// link cannot lead outside it, for the files and the fallback alike
+dist, err := os.OpenRoot("dist")
+if err != nil {
+    log.Fatal(err)
+}
+
+app.Use("/web", static.New("", static.Config{FS: dist.FS()}))
 
 app.Get("/web*", func(c fiber.Ctx) error {
-    return c.SendFile("dist/index.html")
+    return c.SendFile("index.html", fiber.SendFile{FS: dist.FS()})
 })
 ```
 
@@ -148,7 +191,7 @@ A route whose first parameter is a wildcard strips the text before it, as `/stat
 :::
 
 :::info
-The file server resolves the path the router matched. Fiber normalizes request paths before routing (see [Path normalization](../guide/routing.md#path-normalization)), so middleware mounted on `/static/private` also guards `/static/%70rivate/secret.txt` and `/static/x/../private/secret.txt`. With `Browse`, the title and links of a directory listing follow that path as well. On a route whose prefix holds a parameter, such as `/:lang/*`, each listing links below its own prefix, so `Browse` turns the file cache off for that route, files included, as a negative `CacheDuration` would. A routed prefix there that holds `%`, `\`, `?`, `#` or a control character is answered with `404 Not Found`, since fasthttp decodes the prefix when it writes the links and a browser drops a tab or line break from them.
+The file server resolves the path the router matched. A handler that changes the path before `static` on the same route, such as a rewrite registered in the same `Use`, does not move it off that route: a path that no longer starts with the route's prefix, or no longer matches the pattern before the wildcard of a route such as `/:lang/*`, is answered with `404 Not Found`. Fiber normalizes request paths before routing (see [Path normalization](../guide/routing.md#path-normalization)), so middleware mounted on `/static/private` also guards `/static/%70rivate/secret.txt` and `/static/x/../private/secret.txt`. With `Browse`, the title and links of a directory listing follow that path as well. On a route whose prefix holds a parameter, such as `/:lang/*`, each listing links below its own prefix, so `Browse` turns the file cache off for that route, files included, as a negative `CacheDuration` would. A routed prefix there that holds `%`, `\`, `?`, `#` or a control character is answered with `404 Not Found`, since fasthttp decodes the prefix when it writes the links and a browser drops a tab or line break from them.
 
 Escapes the router leaves encoded, such as `%20`, `%40` or `%25`, also remain encoded for file lookup. This keeps routing, including path-scoped authorization middleware, and static-file resolution on the same resource name. Consequently, `/static/hello%20world.txt` does not serve `hello world.txt`; enable [`UnescapePath`](../api/fiber.md#config) when encoded spellings should resolve to decoded file names.
 
@@ -164,7 +207,7 @@ With `UnescapePath` enabled the router has already decoded every escape, so a ma
 
 A root mount, such as `app.Use(static.New(dir))` or `app.Get("/*", static.New(dir))`, refuses a path whose first segment is empty too, whether it serves a directory or a single file. The router keeps the empty first segment of `//private/secret.txt` apart from `/private/secret.txt`, so a root mount answers it with `404 Not Found` instead of serving anything for a path that middleware mounted on `/private` never saw. That includes any spelling the router turns into such a path, such as `/.//private/secret.txt` or, with `UnescapePath` enabled, `/%2Fprivate/secret.txt`.
 
-The router reads `/static/private` and `/static/private/` as one path, and so does the file server: either spelling serves the directory's index, or a file of that name. With [`StrictRouting`](../api/fiber.md#config) enabled the router keeps the two apart and the file server follows the router, while middleware registered with `Use` on `/static/private/` still runs for `/static/private`. A directory, the mount point `/static` included, is then served for the spelling that ends in a slash only, and the other one is redirected to it with `302 Found`. A file is served for the spelling without the slash only, so `/static/secret.txt/` is answered with `404 Not Found`.
+The router reads `/static/private` and `/static/private/` as one path, and so does the file server: either spelling serves the directory's index, or a file of that name. With [`StrictRouting`](../api/fiber.md#config) enabled the router keeps the two apart and the file server follows the router, while middleware registered with `Use` on `/static/private/` still runs for `/static/private`. A directory, the mount point `/static` included, is then served for the spelling that ends in a slash only, and the other one is redirected to it with `302 Found`. The `Location` is the path that was asked with the slash added, and always a path on the host that was asked: one that starts with `//`, as a request served [outside a route](#config) or under a route whose prefix starts with `//` can, is written behind `/.` (`/.//name/`), since a client would take `//name/` for another host ([RFC 3986 §4.2](https://www.rfc-editor.org/rfc/rfc3986#section-4.2)). A file is served for the spelling without the slash only, so `/static/secret.txt/` is answered with `404 Not Found`.
 
 A root that is a single file looks nothing up by the path, so it serves its file for every other path the route matches, whatever its spelling, and no spelling of a path can select another file. An empty segment further in is an ordinary part of a name there, as in `/web/https://example.com`.
 :::
@@ -181,7 +224,7 @@ app.Use(rewrite.New(rewrite.Config{
 :::
 
 :::caution
-The file server opens the name the router matched, so it is only as strict as the filesystem underneath. On Windows a path component loses its trailing dots and spaces when it is opened, so `/static/private./secret.txt` would reach `private/secret.txt` without passing middleware mounted on `/static/private`; the file server answers such a segment with `404 Not Found` on Windows, whatever the root: an `fs.FS` may be OS-backed (`os.DirFS`) and cannot be told apart from a virtual one such as `embed.FS`, so an embedded name ending in a dot or a space is not served on Windows either. Case is a different matter: on a case-insensitive filesystem (Windows, and macOS by default) `/static/PRIVATE/secret.txt` opens `private/secret.txt`, and with [`CaseSensitive`](../api/fiber.md#config) enabled the router keeps the two apart, so middleware mounted on `/static/private` does not run. Leave `CaseSensitive` off (the default) for a static root with guarded directories, or serve it from a case-sensitive filesystem.
+The file server opens the name the router matched, so it is only as strict as the filesystem underneath. Windows and FAT volumes drop the trailing dots and spaces of a path component when they open it, so `/static/private./secret.txt` would reach `private/secret.txt` without passing middleware mounted on `/static/private`; the file server answers such a segment with `404 Not Found` on every OS and for every root, since neither the volume nor what backs an `fs.FS` is known. The router folds the case of ASCII letters only, while a case-folding filesystem also opens `secret` for `ſecret` (U+017F), and 8.3 short names such as `PRIVAT~1` open a long name; a path that holds a character such a filesystem can open as ASCII or drop, or a `~` followed by a digit, is therefore answered with `404 Not Found`, a real file named like `report~1.txt` or `straße.txt` included. Those characters are `ſ`, `ı`, `İ` and the Kelvin sign (U+212A), whose upper or lower case is an ASCII letter, `ß`, `ẞ` and the ligatures U+FB00 to U+FB06, whose case folding is ASCII (`ss`, `fi`, `st`), U+037E and U+1FEF, which normalize to `;` and a backtick, and the default ignorable characters, which the case folding of Linux (`ext4` and `f2fs` directories with `casefold`) leaves out of the name, as HFS+ does with some of them. Those include the soft hyphen, the zero-width space, the zero-width non-joiner and joiner (U+200C, U+200D) that Persian and Indic words and most emoji sequences hold, and the variation selectors U+FE00 to U+FE0F, so a file named with one of them is not served from a directory root, an `embed.FS` included; rename it, or serve it on a route of its own as a file root or with `SendFile`. A filesystem that also applies compatibility normalization, such as ZFS with `normalization=formKC`, opens fullwidth and other styled letters (`ｓecret`) as ASCII as well; those are not refused, since they are common in names such as Japanese ones, so keep guarded directories off such a root. A non-ASCII name in another case (`CAFÉ` for `café`) or another Unicode normalization (NFD for NFC) can still open the same file on a filesystem that folds case or normalizes names, so guard directories by ASCII names. Case is a different matter: on a case-insensitive filesystem (Windows, and macOS by default) `/static/PRIVATE/secret.txt` opens `private/secret.txt`, and with [`CaseSensitive`](../api/fiber.md#config) enabled the router keeps the two apart, so middleware mounted on `/static/private` does not run. Leave `CaseSensitive` off (the default) for a static root with guarded directories, or serve it from a case-sensitive filesystem.
 :::
 
 ## Config
@@ -190,22 +233,24 @@ The file server opens the name the router matched, so it is only as strict as th
 |:-----------|:------------------------|:---------------------------------------------------------------------------------------------------------------------------|:-----------------------|
 | Next       | `func(fiber.Ctx) bool` | Next defines a function to skip this middleware when it returns true.                                                                              | `nil`                  |
 | FS       | `fs.FS` | FS is the file system to serve the static files from.<br /><br />You can use interfaces compatible with fs.FS like embed.FS, os.DirFS etc. With `FS` set, the `root` argument of `New` names a directory inside it, and `""` serves its root.                                                 | `nil`                  |
-| Compress       | `bool` | When set to true, the server tries minimizing CPU usage by caching compressed files. The middleware will compress the response using `gzip`, `brotli`, or `zstd` compression depending on the [Accept-Encoding](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Encoding) header. <br /><br />This works differently than the github.com/gofiber/compression middleware.                                                                              | `false`                  |
+| Compress       | `bool` | When set to true, the server tries minimizing CPU usage by caching compressed files. The middleware will compress the response using `gzip`, `brotli`, or `zstd` compression depending on the [Accept-Encoding](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Encoding) header. <br /><br />This works differently than the github.com/gofiber/fiber/v3/middleware/compress middleware.                                                                              | `false`                  |
 | ByteRange       | `bool` | When set to true, enables byte range requests. A request for several ranges, or whose `If-Range` does not match, gets the whole file. | `false`                  |
 | Browse       | `bool` | When set to true, enables directory browsing.                                                                             | `false`                  |
 | Download       | `bool` | When set to true, enables direct download.                                                                             | `false`                  |
 | AllowSymlinksOutsideRoot       | `bool` | When set to true, symbolic links that leave the root, and absolute ones, are followed. Has no effect with `FS`.                                                                             | `false`                  |
 | IndexNames       | `[]string` | The names of the index files for serving a directory.                                                                             | `[]string{"index.html"}`                  |
 | CacheDuration       | `time.Duration` | Expiration duration for inactive file handlers.<br /><br />Use a negative time.Duration to disable it.                                                                             | `10 * time.Second`                  |
-| MaxAge       | `int` | The value for the Cache-Control HTTP-header that is set on the file response. MaxAge is defined in seconds.                                                                             | `0`                  |
+| MaxAge       | `int` | The max-age, in seconds, of the Cache-Control HTTP-header that is set on the file response unless the response already has one.                                                                             | `0`                  |
 | ModifyResponse       | `fiber.Handler` | ModifyResponse defines a function that allows you to alter the response.                                                                             | `nil`                  |
 | NotFoundHandler       | `fiber.Handler` | NotFoundHandler defines a function to handle when the path is not found.                                                                             | `nil`                  |
 
-When **Download** is enabled, the response of a served file includes a `Content-Disposition` header with the requested filename, while the `Content-Type` the file server detected is kept. Non-ASCII names use the `filename*` parameter as defined by [RFC 6266](https://www.rfc-editor.org/rfc/rfc6266) and [RFC 8187](https://www.rfc-editor.org/rfc/rfc8187). A request for a missing file falls through to the next handler without the header.
+When `Download` is enabled, the response of a served file includes a `Content-Disposition` header with the requested filename, while the `Content-Type` the file server detected is kept. Non-ASCII names use the `filename*` parameter as defined by [RFC 6266](https://www.rfc-editor.org/rfc/rfc6266) and [RFC 8187](https://www.rfc-editor.org/rfc/rfc8187). A request for a missing file falls through to the next handler without the header.
 
-**MaxAge** only applies to successful responses; an error such as `416 Range Not Satisfiable` carries no `Cache-Control`. A handler registered on several routes serves each under that route's own prefix.
+`MaxAge` only applies to successful responses; an error such as `416 Range Not Satisfiable` carries no `Cache-Control`. It sends `max-age=<MaxAge>` without `public`, which would let a shared cache, the [cache](./cache.md) middleware included, store a file sent with a cookie, and it keeps a `Cache-Control` that middleware in front of `static` set, such as `private, no-store` on a guarded directory. A `304 Not Modified` carries the header fields that middleware set as the `200` does, its `Cache-Control`, `Vary` and cookies included ([RFC 9110 §15.4.5](https://www.rfc-editor.org/rfc/rfc9110#section-15.4.5)), so a cache that revalidates a guarded file keeps the guard's policy for it. The file server answers `304` to an `If-Modified-Since` that is not older than the file, and sends no `ETag` of its own. A request that carries `If-None-Match` is not judged by its date ([RFC 9110 §13.1.3](https://www.rfc-editor.org/rfc/rfc9110#section-13.1.3)): an `ETag` that middleware in front of `static` set before it is judged in its place and a match is answered `304`; otherwise the file is sent, and whoever set the tag the client holds, such as the [etag](./etag.md) middleware in front of `static`, compares it and answers `304` when it still names the file. A request whose `If-Match` or `If-Unmodified-Since` does not hold is answered `412 Precondition Failed` in place of the file, ahead of every other condition and of `Range` ([RFC 9110 §13.2.2](https://www.rfc-editor.org/rfc/rfc9110#section-13.2.2)), so a download resumed with a `Range` is not continued with bytes of another file; the `412` has no content and carries the header fields that middleware in front of `static` set. A `412` and a `416` answer the `If-Match`, `If-Unmodified-Since` or `Range` of one request, which no cache keys on, so they go out without the freshness of the file, whether middleware in front of `static` or around it set it or `ModifyResponse` wrote it: an `Expires` that lies in the future is removed, as is an `X-Accel-Expires` other than zero, and a `Cache-Control`, a `Cache-Control` for one class of caches such as `CDN-Cache-Control`, or a `Surrogate-Control` unless it holds `no-store`, `no-cache` or `private`, or gives shared caches no freshness (`s-maxage=0`, or `max-age=0` without `s-maxage`). Under a `public, max-age` a shared cache would store the refusal and hand it to every client that asks for the file. What keeps a cache from storing or reusing the refusal stays, as nginx stores a response of any status under `proxy_cache_valid any` unless a field says not to. A response that no longer refuses the request when it goes out, such as one a handler turns into a fallback page, keeps all of them. `If-Unmodified-Since` fails for a date earlier than the file's modification time and is ignored beside an `If-Match`. `If-Match` holds for `*` when the file is there and, compared strongly, for an `ETag` already on the response; without one, the tags of the [etag](./etag.md) middleware in front of `static` are judged by that middleware, which is sent the whole file to make its tag of, read for a `HEAD` as for a `GET`, and any other tag matches nothing. That middleware judges the response that the handlers between them leave it, and refuses one it makes no tag of with `412`, as `static` does without it, such as a file without content or one that a compression middleware turns into a stream. Unless the app sets `DisableHeaderNormalizing`, `If-Match` is looked for on its first field line only: a request whose first `If-Match` line is empty is answered as one without the field, whatever the lines after it name, unless it also carries `If-Unmodified-Since`. A file whose modification time lies in the future is sent with the time of the response as its `Last-Modified`, which is not to be later than `Date` ([RFC 9110 §8.8.2.1](https://www.rfc-editor.org/rfc/rfc9110#section-8.8.2.1)); until the clock passes the file's own time, a request with `If-Modified-Since` is answered with the file, and one with `If-Unmodified-Since` is refused for every date before that time, the `Last-Modified` it was sent included. An `If-Modified-Since` later than the current time, which a client can hold from a response sent before, is taken for no condition, so the file is sent. Write `public` in `ModifyResponse` for files every client may share; `ModifyResponse` runs for a `412` and a `416` as well, which go out without it. A handler registered on several routes serves each under that route's own prefix. Outside a route, as under `adaptor.FiberHandler` or in an `ErrorHandler` for a request that no route matched, the whole path stands for the prefix, so a file root serves its file and a directory root its index, from one file server per app. No handler follows there, so a miss, or a request `static` does not serve, returns `fiber.ErrNotFound` instead of calling `Next`. Once a handler has run, global middleware registered with `app.Use` included, the `ErrorHandler` sees that handler's route: `static` serves the path below that route's prefix and calls `Next` on a miss, as on the route itself.
 
-A root on disk must be named: `New` panics on an empty root, which would be the filesystem root, so an unset variable cannot expose every file the process can read; use `"."` for the working directory. With `FS`, an empty root is the root of that file system. A root on disk is confined: a relative symbolic link that stays inside it is followed, while one that leaves it, and an absolute link even when it points inside, is handled like a missing file. Set **AllowSymlinksOutsideRoot** when such links are intended, for example a shared asset directory or a build tool that writes absolute links. With `Compress`, the compressed copy of a file reached through a linked directory is written into that directory. A file root, and a root given through `FS`, are not confined this way.
+A directory without an index file is a miss like a missing file: the next handler runs with the response headers that earlier middleware set.
+
+A root on disk must be named: `New` panics on an empty root, which would be the filesystem root, so an unset variable cannot expose every file the process can read; use `"."` for the working directory. With `FS`, an empty root is the root of that file system. A root on disk is confined: a relative symbolic link that stays inside it is followed, while one that leaves it, and an absolute link even when it points inside, is handled like a missing file. Set `AllowSymlinksOutsideRoot` when such links are intended, for example a shared asset directory or a build tool that writes absolute links. With `Compress`, the compressed copy of a file reached through a linked directory is written into that directory. A file root, and a root given through `FS`, are not confined this way.
 
 :::info
 You can set `CacheDuration` config property to `-1` to disable caching.

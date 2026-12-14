@@ -6,7 +6,7 @@ sidebar_position: 8
 
 import MethodIndex from '@site/src/components/method-index';
 
-State management provides a global key–value store for application dependencies and runtime data. The store is shared across the entire application and persists between requests. It's commonly used to store [Services](../api/services), which you can retrieve with the `GetService` or `MustGetService` functions.
+State management provides a global key-value store for application dependencies and runtime data. The store is shared across the entire application and persists between requests. It's commonly used to store [Services](../api/services), which you can retrieve with the `GetService` or `MustGetService` functions.
 
 :::warning
 When prefork is enabled, each worker process has an independent state store, meaning state is not shared between them.
@@ -178,7 +178,7 @@ type Storage interface {
 
 ## State Type
 
-`State` is a key–value store built on top of `sync.Map` to ensure safe concurrent access. It allows storage and retrieval of dependencies and configurations in a Fiber application as well as thread–safe access to runtime data.
+`State` is a key-value store built on top of `sync.Map` to ensure safe concurrent access. It allows storage and retrieval of dependencies and configurations in a Fiber application as well as thread-safe access to runtime data.
 
 ### Definition
 
@@ -194,7 +194,7 @@ type State struct {
 
 ### Set
 
-Set adds or updates a key–value pair in the State.
+Set adds or updates a key-value pair in the State.
 
 ```go
 // Set adds or updates a key–value pair in the State.
@@ -257,7 +257,7 @@ if app.State().Has("appName") {
 
 ### Delete
 
-Delete removes a key–value pair from the State.
+Delete removes a key-value pair from the State.
 
 ```go title="Signature"
 func (s *State) Delete(key string)
@@ -710,6 +710,7 @@ package main
 
 import (
     "fmt"
+    "sync/atomic"
 
     "github.com/gofiber/fiber/v3"
 )
@@ -717,13 +718,13 @@ import (
 func main() {
     app := fiber.New()
 
-    // Initialize state with a counter.
-    app.State().Set("requestCount", 0)
+    // Initialize state with a counter. Store an atomic counter rather than an
+    // int: a Get followed by a Set loses the increments of concurrent requests
+    app.State().Set("requestCount", new(atomic.Int64))
 
     // Middleware: Increase counter for every request.
     app.Use(func(c fiber.Ctx) error {
-        count, _ := c.App().State().GetInt("requestCount")
-        app.State().Set("requestCount", count+1)
+        fiber.MustGetState[*atomic.Int64](c.App().State(), "requestCount").Add(1)
         return c.Next()
     })
 
@@ -732,7 +733,7 @@ func main() {
     })
 
     app.Get("/stats", func(c fiber.Ctx) error {
-        count, _ := c.App().State().Get("requestCount")
+        count := fiber.MustGetState[*atomic.Int64](c.App().State(), "requestCount").Load()
         return c.SendString(fmt.Sprintf("Total requests: %d", count))
     })
 
@@ -740,7 +741,7 @@ func main() {
 }
 ```
 
-### Example: Environment–Specific Configuration
+### Example: Environment-Specific Configuration
 
 This example shows how to configure different settings based on the environment.
 
@@ -756,10 +757,11 @@ import (
 func main() {
     app := fiber.New()
 
-    // Determine environment.
+    // Determine environment. Default to production, so a deployment that
+    // forgets ENV does not run with debug settings
     environment := os.Getenv("ENV")
     if environment == "" {
-        environment = "development"
+        environment = "production"
     }
     app.State().Set("environment", environment)
 
@@ -826,7 +828,9 @@ func main() {
     // Inject the Redis client into Fiber's State for dependency injection.
     app.State().Set("redis", rdb)
 
-    app.Get("/user/create", func(c fiber.Ctx) error {
+    // POST, not GET: a GET that writes can be triggered by a link, an image
+    // tag or a prefetch
+    app.Post("/user/create", func(c fiber.Ctx) error {
         var user User
         if err := c.Bind().Query(&user); err != nil {
             return c.Status(fiber.StatusBadRequest).SendString(err.Error())

@@ -17,10 +17,7 @@ Use the index to jump straight to any client method; filter by name or by catego
 
 ## Features
 
-- **Lightweight and fast**: built on FastHTTP for minimal overhead.
-- **Flexible configuration**: set global defaults like timeouts or headers and override them per request.
-- **Connection pooling**: reuses persistent connections instead of opening new ones.
-- **Timeouts and retries**: supports per-request deadlines and retry policies for transient errors.
+The client reuses persistent connections instead of opening new ones. You can set global defaults like timeouts or headers and override them per request, and it supports per-request deadlines and retry policies for transient errors.
 
 ## Usage
 
@@ -459,7 +456,7 @@ func (c *Client) SetRootCertificateFromString(pem string) *Client
 
 ## SetProxyURL
 
-Sets a proxy URL for the client. All subsequent requests will use this proxy. It returns an error when the URL has a host and its scheme is not `http`, `socks5` or `socks5h`, for example `ftp://proxy:1080`. Other malformed URLs are not rejected here. If `net/url` cannot parse the URL, even with `http://` put in front of it, for example because of a trailing newline, a leading space, `%zz` in the port, or a non-numeric port on an address without a scheme such as `127.0.0.1:abc`, the URL is dropped without an error and requests go to their origin directly, without a proxy. An empty string is dropped the same way, and a dropped URL also replaces a proxy set earlier. A URL that parses, or that parses once `http://` is put in front of it, but names no usable address makes each request fail when it dials. That covers `http://127.0.0.1:abc` with its scheme, `http://` or `ftp://` with nothing after it, and a trailing `/` or a path. The proxy is installed as the client's dial function, so a later [SetDial](#setdial) replaces it and the other way around. Call it before the first request: on a client built with `New` or `NewWithClient`, a host the client already uses keeps its previous dial function until fasthttp drops its entry for that host, see the note under [TLS](#tls) for when. A client built with `NewWithHostClient` or `NewWithLBClient` uses the new function for every new connection.
+Sets a proxy URL for the client. All subsequent requests will use this proxy. It returns an error when the URL has a host and its scheme is not `http`, `socks5` or `socks5h`, for example `ftp://proxy:1080`. Other malformed URLs are not rejected here. If `net/url` cannot parse the URL, even with `http://` put in front of it, for example because of a trailing newline, a leading space, `%zz` in the port, or a non-numeric port on an address without a scheme such as `127.0.0.1:abc`, the URL is dropped without an error and requests go to their origin directly, without a proxy. An empty string is dropped the same way, and a dropped URL also replaces a proxy set earlier. A URL that parses, or that parses once `http://` is put in front of it, but names no usable address makes each request fail when it dials. That covers `http://127.0.0.1:abc` with its scheme, `http://` or `ftp://` with nothing after it, and a trailing `/` or a path. The proxy is installed as the client's dial function, in both forms `fasthttp` has, `Dial` and `DialTimeout`, so that a request's [timeout](#settimeout) reaches the dial through the proxy. A later [SetDial](#setdial) replaces it and the other way around; either call also replaces a `DialTimeout` function the wrapped `fasthttp` client was given. Call it before the first request: on a client built with `New` or `NewWithClient`, a host the client already uses keeps its previous dial function until fasthttp drops its entry for that host, see the note under [TLS](#tls) for when. A client built with `NewWithHostClient` or `NewWithLBClient` uses the new function for every new connection.
 
 ```go title="Signature"
 func (c *Client) SetProxyURL(proxyURL string) error
@@ -531,16 +528,16 @@ if err != nil {
 }
 defer resp.Close()
 
-reader := bufio.NewReader(resp.BodyStream())
-for {
-    line, err := reader.ReadString('\n')
-    if err == io.EOF {
-        break
-    }
-    if err != nil {
-        panic(err)
-    }
-    fmt.Print(line) // Process SSE event
+// A streamed body is not held to MaxResponseBodySize, so cap what one line
+// may buffer: a server that never sends a newline would otherwise grow it
+// without limit
+scanner := bufio.NewScanner(resp.BodyStream())
+scanner.Buffer(make([]byte, 0, 64*1024), 1<<20) // 1 MiB per line
+for scanner.Scan() {
+    fmt.Println(scanner.Text()) // Process SSE line
+}
+if err := scanner.Err(); err != nil { // bufio.ErrTooLong past the cap
+    panic(err)
 }
 ```
 
@@ -576,7 +573,7 @@ func (c *Client) RetryConfig() *RetryConfig
 
 ## SetRetryConfig
 
-Sets the retry configuration for the client. `RetryConfig` is an alias of `retry.Config` from the [Retry addon](../addon/retry.md), which describes its fields and defaults. Without a retry configuration, which is the default, Fiber does not retry failed requests. With one, a request that fails to send is retried with exponential backoff; an HTTP error status such as `500` is a response rather than a failure, so it is not retried. A request that follows redirects starts each retry at its original URL, see [SetMaxRedirects](./request.md#setmaxredirects).
+Sets the retry configuration for the client. `RetryConfig` is an alias of `retry.Config` from the [Retry addon](../addon/retry.md), which describes its fields and defaults. Without a retry configuration, which is the default, Fiber does not retry failed requests. With one, a request whose attempt ends in an error is sent again with exponential backoff, up to `MaxRetryCount` attempts in all, whatever its method. That includes an error after the server received the request, such as a dropped connection or a response larger than `MaxResponseBodySize`, so a `POST` can be carried out more than once: set a retry configuration only on a client whose requests are safe to repeat, or have the server deduplicate them, for example by an idempotency key. An HTTP error status such as `500` is a response rather than a failure, so it is not retried. A request that follows redirects starts each retry at its original URL, except one whose body is a stream (`RawRequest.SetBodyStream`): it cannot be copied, so its retry starts from the hop the failed attempt reached, see [SetMaxRedirects](./request.md#setmaxredirects). A stream cannot be read a second time either, so once an attempt has read it, the request is retried only when a `301`, `302` or `303` has since made it a request without a body, and the call ends with the error of that attempt otherwise.
 
 ```go title="Signature"
 func (c *Client) SetRetryConfig(config *RetryConfig) *Client
@@ -594,7 +591,7 @@ func (c *Client) BaseURL() string
 
 ### SetBaseURL
 
-Sets a base URL prefix for all requests made by the client. A request URL that already carries an `http://` or `https://` scheme, in any letter case, is used as-is; any other URL is appended to the base URL. If the result still has no `http://` or `https://` scheme, the request fails with `ErrURLFormat`.
+Sets a base URL prefix for all requests made by the client. A request URL that already carries an `http://` or `https://` scheme, in any letter case, is used as-is; any other URL is appended to the base URL. If the result still has no `http://` or `https://` scheme, the request fails with `ErrURLFormat`. The two are joined as text, so the base URL does not confine a request URL taken from untrusted input: an absolute URL replaces it, and after a base without a trailing `/`, such as `https://api.example.com`, a URL like `@other.example/x` sends the request to `other.example`.
 
 ```go title="Signature"
 func (c *Client) SetBaseURL(url string) *Client
@@ -628,7 +625,7 @@ fmt.Println(string(resp.Body()))
 
 ## Headers
 
-Client-level headers are applied to every request when it is sent. A header set on the request itself with the same key replaces the client's values rather than being added to them, and each send starts from those keys cleared, so re-sending a request does not accumulate values.
+Client-level headers are applied to every request when it is sent. A header set on the request itself with the same key replaces the client's values rather than being added to them, and each send starts from those keys cleared, so re-sending a request does not accumulate values. The headers an earlier send took from its client are removed too, so a `Request` that is sent again through another client (see [SetClient](./request.md#setclient)), or after the client was reset, carries only the headers of the client that sends it and its own.
 
 ### Header
 
@@ -842,7 +839,7 @@ resp, err := cli.Get("https://api.example.com/items", client.Config{MaxRedirects
 
 ## Cookies
 
-A cookie set on a request replaces a client cookie with the same name, and a client cookie replaces one from the [cookie jar](#cookie-jar). Cookies are selected anew each time a request is sent, so a `Request` that is sent again carries only what applies to its current URL: a jar cookie does not follow it to another host, and a cookie that expired or was deleted since the last send is not sent. Cookies written straight to `RawRequest` before the send are discarded; use `SetCookie`, a `Cookie` header or a [final request hook](./hooks.md#final-request-hooks).
+A cookie set on a request replaces a client cookie with the same name, and a client cookie replaces one from the [cookie jar](#cookie-jar). A cookie in a `Cookie` header set on the client or the request replaces a jar cookie with the same name as well. Both hold on every hop of a redirect chain that still carries the cookie, so a redirect does not replace it either. Cookies are selected anew each time a request is sent, so a `Request` that is sent again carries only what applies to its current URL: a jar cookie does not follow it to another host, and a cookie that expired or was deleted since the last send is not sent. Cookies written straight to `RawRequest` before the send are discarded; use `SetCookie`, a `Cookie` header or a [final request hook](./hooks.md#final-request-hooks).
 
 ### Cookie
 
@@ -917,7 +914,9 @@ func (c *Client) DelCookies(key ...string) *Client
 
 Sets a default timeout for all requests, which can be overridden per request. A new client has no timeout. When the timeout elapses, or the request's context is canceled, the request fails with `ErrTimeoutOrCancel`.
 
-The timeout, like a deadline on the request's context, bounds the whole call: every retry and redirect hop gets what is left of it, and the transport closes the connection when it passes, so a server that never answers leaves the client no open connection or goroutine once the call has failed. On a client from `New` it also bounds the TLS handshake, through the `ConfigureClient` hook of its `fasthttp` client (see [FasthttpClient](#fasthttpclient)); a `fasthttp` client passed to `NewWithClient`, `NewWithHostClient` or `NewWithLBClient` bounds the handshake only with its own `WriteTimeout`. A client from `NewWithLBClient` gives the transport `LBClient.Timeout` in place of this timeout, see [NewWithLBClient](#newwithlbclient). With [response streaming](#response-streaming) the deadline stays on the connection after the call returns and ends reads from `Response.BodyStream()`, as `Client.Timeout` does in `net/http`, so leave the timeout unset for a long-lived stream such as server-sent events. A context canceled without a deadline stops further retries and, on a client from `New`, closes the connection of a request already on the wire unless the response is streamed; see [SetContext](./request.md#setcontext).
+The timeout, like a deadline on the request's context, bounds the whole call: every retry and redirect hop gets what is left of it, and the transport closes the connection when it passes, so a server that never answers leaves the client no open connection or goroutine once the call has failed. A read of a request body set as a stream that is in progress is waited for first, see [SetContext](./request.md#setcontext). On a client from `New` it also bounds the TLS handshake, through the `ConfigureClient` hook of its `fasthttp` client (see [FasthttpClient](#fasthttpclient)); a `fasthttp` client passed to `NewWithClient`, `NewWithHostClient` or `NewWithLBClient` bounds the handshake only with its own `WriteTimeout`. The same hook gives up a connect of the built-in dialer after at most 3 seconds, `fasthttp`'s default, whatever is left of the timeout: that dialer allows 1000 connects in progress per process, and a host that never answers would otherwise hold one for the whole timeout. With [SetProxyURL](#setproxyurl) the timeout bounds the dial through the proxy as well: connecting to an `http` proxy and its answer to `CONNECT` each get what is left of it when the dial starts, connecting to a `socks5` proxy and its negotiation share it. A dial without a timeout, as for a request waiting for a free connection, gets 3 seconds the same way. A client from `NewWithLBClient` gives the transport `LBClient.Timeout` in place of this timeout, see [NewWithLBClient](#newwithlbclient). With [response streaming](#response-streaming) the deadline stays on the connection after the call returns and ends reads from `Response.BodyStream()`, as `Client.Timeout` does in `net/http`, so leave the timeout unset for a long-lived stream such as server-sent events. A context canceled without a deadline stops further retries and, on a client from `New`, closes the connection of a request already on the wire unless the response is streamed; see [SetContext](./request.md#setcontext).
+
+Neither the timeout nor the context ends what runs before the request is sent: the request hooks and the serialization of the body. A multipart file given as a reader ([AddFileWithReader](./request.md#addfilewithreader), `SetFileReader`) is read to its end there, so a reader that waits for its source, such as a stream from the network, holds its own call until the source ends or fails; give such a source a deadline of its own. The other requests of the client do not wait for it.
 
 ```go title="Signature"
 func (c *Client) SetTimeout(t time.Duration) *Client
@@ -945,7 +944,7 @@ func (c *Client) DisableDebug() *Client
 
 ### SetCookieJar
 
-Assigns a cookie jar to the client to store and manage cookies across requests. A cookie received with a `Max-Age` attribute expires that many seconds after it was received, taking precedence over `Expires`; a `Max-Age` of zero or less expires it immediately (RFC 6265). A `Max-Age` that is not an integer is ignored on its own, as is any other attribute the parser cannot read, such as an `Expires` in an unrecognized format (RFC 6265 Section 5.2): the cookie keeps its name, its value and every other attribute, `Path`, `Domain` and `Secure` included. When the attribute repeats, the last integer value counts. A `Set-Cookie` whose name and value cannot be parsed is dropped, and so is one without a name, such as `=value`; whitespace around the name is not part of it. Cookies for the same host and path are stored under the origin that answered, so a redirect cannot plant cookies for another host. See [Cookie jar](./examples.md#cookie-jar) for how the jar scopes, orders and limits cookies.
+Assigns a cookie jar to the client to store and manage cookies across requests. A cookie received with a `Max-Age` attribute expires that many seconds after it was received, taking precedence over `Expires`; a `Max-Age` of zero or less expires it immediately (RFC 6265). A `Max-Age` that is not an integer is ignored on its own, as is any other attribute the parser cannot read, such as an `Expires` in an unrecognized format (RFC 6265 Section 5.2): the cookie keeps its name, its value and every other attribute, `Path`, `Domain` and `Secure` included. When the attribute repeats, the last integer value counts. A `Set-Cookie` whose name and value cannot be parsed is dropped, and so is one without a name, such as `=value`; whitespace around the name is not part of it. A value in double quotes is stored and sent back with them, as the quotes are part of the value (RFC 6265 Section 5.2): a cookie set as `pref="dark mode"` is returned as `pref="dark mode"`, and [CookieJar.Get](#cookiejarget) gives its value with the quotes. Cookies for the same host and path are stored under the origin that answered, so a redirect cannot plant cookies for another host. While redirects are followed, the `Set-Cookie` of each redirect is stored too, under the hop that sent it, and the hops after it carry what it set where the jar sends it. A response that did not come over `https` sets no `Secure` cookie and none that would overlay a `Secure` cookie the jar holds, and a cookie named with the `__Secure-` or `__Host-` prefix is stored only with the attributes the prefix stands for (RFC 6265bis). See [Cookie jar](./examples.md#cookie-jar) for how the jar scopes, orders and limits cookies.
 
 ```go title="Signature"
 func (c *Client) SetCookieJar(cookieJar *CookieJar) *Client
@@ -971,7 +970,7 @@ func ReleaseCookieJar(c *CookieJar)
 
 ### CookieJar.Get
 
-**Get** returns the cookies that apply to a URI: the host and path match, `Secure` cookies are returned only for an `https` URI, and expired cookies are dropped. It returns `nil` when no cookie applies or the URI is `nil`. The jar keeps its own copies, so the returned cookies may be released with `fasthttp.ReleaseCookie`.
+**Get** returns the cookies that apply to a URI: the host and path match, `Secure` cookies are returned only for an `https` URI, and expired cookies are dropped. It returns `nil` when no cookie applies or the URI is `nil`. A host-only cookie is returned without a `Domain`, so it stays host-only when it is passed to [CookieJar.Set](#cookiejarset) or [CookieJar.SetByHost](#cookiejarsetbyhost). The jar keeps its own copies, so the returned cookies may be released with `fasthttp.ReleaseCookie`.
 
 ```go title="Signature"
 func (cj *CookieJar) Get(uri *fasthttp.URI) []*fasthttp.Cookie
@@ -979,7 +978,7 @@ func (cj *CookieJar) Get(uri *fasthttp.URI) []*fasthttp.Cookie
 
 ### CookieJar.Set
 
-**Set** stores copies of the cookies for the host of a URI, ignoring the port. A cookie without a usable `Path` is scoped to the default path of the URI (RFC 6265), so cookies set against `/a/b` apply to `/a` and below; set `Path` on the cookie to widen it. A cookie whose `Domain` the host may not set, such as an unrelated domain or a public suffix, is skipped. This and the other setters below also skip a cookie without a name, and whitespace around a name is not part of it.
+**Set** stores copies of the cookies for the host of a URI, ignoring the port. A cookie without a usable `Path` is scoped to the default path of the URI (RFC 6265), so cookies set against `/a/b` apply to `/a` and below; set `Path` on the cookie to widen it. A cookie whose `Domain` the host may not set, such as an unrelated domain, a public suffix or a domain above the host's registrable domain, is skipped. This and the other setters below also skip a cookie without a name, and whitespace around a name is not part of it. They store a `Secure` or prefixed cookie whatever the scheme of the URI: the [rules for a response](./examples.md#cookie-jar) are about who may set a cookie from the network, and these cookies come from the application.
 
 ```go title="Signature"
 func (cj *CookieJar) Set(uri *fasthttp.URI, cookies ...*fasthttp.Cookie)
@@ -1021,7 +1020,7 @@ func (cj *CookieJar) Release()
 
 ### SetDial
 
-Sets a custom dial function. Call it before the first request: [SetProxyURL](#setproxyurl) says when a new one reaches a host the client already uses.
+Sets a custom dial function. Call it before the first request: [SetProxyURL](#setproxyurl) says when a new one reaches a host the client already uses. `fasthttp` prefers a `DialTimeout` function to this one, so the one of the wrapped client, whether `SetProxyURL` or the application set it, is removed.
 
 ```go title="Signature"
 func (c *Client) SetDial(dial fasthttp.DialFunc) *Client
@@ -1051,7 +1050,7 @@ A client wraps one fasthttp client: the `fasthttp.Client` that `New` creates, or
 
 Returns the underlying `*fasthttp.Client`, or `nil` if the client was created from a `HostClient` or an `LBClient`.
 
-A client created by `New` bounds TLS handshakes through this client's `ConfigureClient` hook, which has one slot. A hook of your own, set before the first request, applies its settings first and then calls the hook that was there:
+A client created by `New` bounds dials and TLS handshakes through this client's `ConfigureClient` hook, which has one slot. A hook of your own, set before the first request, applies its settings first and then calls the hook that was there:
 
 ```go
 fc := client.FasthttpClient()
@@ -1061,6 +1060,8 @@ fc.ConfigureClient = func(hc *fasthttp.HostClient) error {
     return installed(hc)
 }
 ```
+
+The installed hook gives a host client without one a `DialTimeout`, which `fasthttp` prefers to `Dial`. It dials through a `Dial` your hook sets, before or after calling the installed hook, so that dialer is used either way.
 
 ```go title="Signature"
 func (c *Client) FasthttpClient() *fasthttp.Client
@@ -1205,7 +1206,7 @@ func Delete(url string, cfg ...Config) (*Response, error)
 
 ### Head
 
-Head sends a HEAD request using the `defaultClient`, a convenience method.
+Head is a convenience method that sends a HEAD request using the `defaultClient`.
 
 ```go title="Signature"
 func Head(url string, cfg ...Config) (*Response, error)

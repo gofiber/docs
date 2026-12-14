@@ -18,6 +18,8 @@ Redirects to a URL built from the given path. Optionally set an HTTP [status](#s
 If unspecified, status defaults to **303 See Other**.
 :::
 
+The `Location` header is written as [`c.Location`](./ctx.md#location) writes it: control characters, spaces, non-ASCII characters and `"<>` are percent-encoded, since a URI reference holds none of them ([RFC 3986 §2](https://www.rfc-editor.org/rfc/rfc3986#section-2)), and the escapes the location already has are kept. `c.Redirect().To("/über?q=a b")` sends `Location: /%C3%BCber?q=a%20b`.
+
 ```go title="Signature"
 func (r *Redirect) To(location string) error
 ```
@@ -126,12 +128,20 @@ If unspecified, status defaults to **303 See Other**.
 
 The referer is only used when it is same-origin with the current request, and
 the value sent in `Location` is a normalized form of it, not the raw header.
-The check reads the referer the way a browser does — folding backslashes,
-dropping ASCII tab, CR and LF, and collapsing a leading run of slashes — so a
+The check reads the referer the way a browser does (folding backslashes,
+dropping ASCII tab, CR and LF, and collapsing a leading run of slashes), so a
 value like `/\evil.com`, which a browser resolves to `//evil.com`, is not
 mistaken for a local path. A referer that is missing, cross-origin, or
-unparsable falls back to the provided URL. If there is no fallback either,
+unparsable falls back to the provided URL, and so does one that names a user or
+password before the host (`http://user:pw@example.com/`), which is not to be
+sent in a `Location`
+([RFC 9110, Section 4.2.4](https://www.rfc-editor.org/rfc/rfc9110#section-4.2.4)).
+If there is no fallback either,
 `Back` returns `fiber.ErrRedirectBackNoFallback`, an error with status 500.
+With a `300`, `301` or `308` status, which a cache may store by default, `Back` adds
+`Referer` to `Vary` on the redirect, so the cache keys it by the referer it was built from.
+A `302`, `303` or `307` that you make storable with `Cache-Control` or `Expires`
+gets no `Vary` from `Back`; call `c.Vary(fiber.HeaderReferer)` along with them.
 
 This browser-style normalization applies to the referer checked by `Back`, not to every redirect API or the fallback URL. The [HTTP client](../client/request.md#control-characters-in-redirect-targets) instead rejects upstream `Location` values containing control bytes rather than removing them and following a changed target.
 
@@ -159,7 +169,7 @@ app.Get("/back", func(c fiber.Ctx) error {
 ## Controls
 
 :::info
-Methods are **chainable**.
+Methods are chainable.
 :::
 
 ### Status
@@ -167,7 +177,7 @@ Methods are **chainable**.
 Sets the HTTP status code for the redirect.
 
 :::info
-It is used in conjunction with [**To**](#to), [**Route**](#route), and [**Back**](#back) methods.
+It is used with the [To](#to), [Route](#route), and [Back](#back) methods.
 :::
 
 ```go title="Signature"
@@ -186,7 +196,7 @@ app.Get("/coffee", func(c fiber.Ctx) error {
 Sets the configuration for the redirect.
 
 :::info
-It is used in conjunction with the [**Route**](#route) method.
+It is used with the [Route](#route) method.
 :::
 
 ```go title="Definition"
@@ -311,14 +321,14 @@ It captures form, multipart, or query data depending on the request content type
 
 :::caution
 
-`WithInput` copies the whole submitted body into the `fiber_flash` cookie — a
+`WithInput` copies the whole submitted body into the `fiber_flash` cookie: a
 rejected login carries the password the user just typed. The payload is
 hex-encoded, not encrypted or signed, so anything sensitive in the request goes
 back to the browser as a cookie value. Prefer `With` for the specific fields you
 need to carry across the redirect.
 
 The cookie is `HttpOnly`, and `Secure` when the request that produced it arrived
-over TLS — so script cannot read it and it is not replayed in the clear. Neither
+over TLS, so script cannot read it and it is not replayed in the clear. Neither
 attribute protects the payload from whoever is at the browser.
 
 Browsers typically drop a cookie larger than about 4 KB, and Fiber sets no flash
@@ -332,8 +342,9 @@ func (r *Redirect) WithInput() *Redirect
 ```
 
 ```go title="Example"
-// curl -X POST http://localhost:3000/login -d "name=John"
-app.Post("/login", func(c fiber.Ctx) error {
+// curl -X POST http://localhost:3000/profile -d "name=John"
+// A form without secrets: WithInput would put a password in the cookie
+app.Post("/profile", func(c fiber.Ctx) error {
   return c.Redirect().WithInput().Route("name")
 })
 

@@ -4,7 +4,7 @@ title: 🧩 Services
 sidebar_position: 9
 ---
 
-Services wrap external dependencies. List them in the application's configuration, and Fiber starts and stops them automatically—useful during development and testing.
+Services wrap external dependencies. List them in the application's configuration, and Fiber starts and stops them automatically, which is useful during development and testing.
 
 Fiber starts the configured services while `fiber.New` runs and stops them during shutdown. Retrieve a started service from state with `GetService` or `MustGetService`, using the name its `String` method returns (see [State Management](./state)).
 
@@ -352,7 +352,9 @@ func main() {
         return
     }
 
-    // define a GoFiber session store, backed by the Redis service
+    // define a GoFiber storage, backed by the Redis service. The handlers
+    // below prefix their keys, so a client-supplied ID can only name a user
+    // record, never another key in the same database, such as a session
     store := redisStore.New(redisStore.Config{
         URL: connString,
     })
@@ -369,7 +371,7 @@ func main() {
         }
 
         // Save the user to the database.
-        err = store.Set(user.Email, json, time.Hour*24)
+        err = store.Set("user:"+user.Email, json, time.Hour*24)
         if err != nil {
             return c.Status(fiber.StatusInternalServerError).SendString(err.Error())
         }
@@ -380,7 +382,7 @@ func main() {
     app.Get("/user/:id", func(c fiber.Ctx) error {
         id := c.Params("id")
 
-        user, err := store.Get(id)
+        user, err := store.Get("user:" + id)
         if err != nil {
             return c.Status(fiber.StatusInternalServerError).SendString(err.Error())
         }

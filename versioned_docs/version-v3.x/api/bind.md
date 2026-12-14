@@ -10,9 +10,11 @@ Bindings parse request bodies, query parameters, cookies, headers, path paramete
 
 :::info
 Bound string values alias the request buffers, so they are valid only within the handler:
-copy the data you need to keep. The [**`Immutable`**](./ctx.md) setting does not apply to
+copy the data you need to keep. The [`Immutable`](./ctx.md) setting does not apply to
 bound values. [Read more...](../#zero-allocation)
 :::
+
+The examples print bound strings with `%q`: a value from the request can carry line breaks and terminal escape sequences, which printed as they are could forge log lines.
 
 ## Binders
 
@@ -37,17 +39,17 @@ The `All` function binds data from URL parameters, the request body, query param
 
 The binding sources have the following precedence:
 
-1. **URL Parameters (URI)**
-2. **Request Body (e.g., JSON or form data)**
-3. **Query Parameters**
-4. **Request Headers**
-5. **Cookies**
+1. URL Parameters (URI)
+2. Request Body (e.g., JSON or form data)
+3. Query Parameters
+4. Request Headers
+5. Cookies
 
 :::info
 The request body is only included as a binding source when the request has both a non-empty body **and** a non-empty `Content-Type` header. Without a `Content-Type` the body is not read, so a streamed body stays available to [`BodyStream`](./ctx.md#bodystream).
 :::
 
-Each source fills only the top-level fields of `out` that are still at their zero value, so the first source in the order that provides a non-zero value for a field wins. A non-zero value you set on `out` before the call is never overwritten. A zero one counts as unset, so a source can fill it, and a zero value from an earlier source (`0`, `""`, `false`) does not stop a later source from filling the field. A nested struct, slice or map that an earlier source set, even partly, is kept as a whole, so a later source cannot fill its remaining zero fields. A configured [`StructValidator`](#validation) runs once, on the merged struct.
+Each source fills only the top-level fields of `out` that are still at their zero value, so the first source in the order that provides a non-zero value for a field wins. A non-zero value you set on `out` before the call is never overwritten. A zero one counts as unset, so a source can fill it, and a zero value from an earlier source (`0`, `""`, `false`) does not stop a later source from filling the field. A nested struct, slice or map that an earlier source set, even partly, is kept as a whole, so a later source cannot fill its remaining zero fields. Fields promoted from an embedded struct, or from an embedded pointer to an exported struct type, merge one by one like the fields of `out` itself, also into the struct such a pointer points to when you set it before the call, so don't point it at a value shared between requests. An embedded struct that a built-in bind tag names, such as `json:"meta"`, counts as a nested struct. A configured [`StructValidator`](#validation) runs once, on the merged struct.
 
 `out` must be a non-nil pointer to a struct. Anything else, such as a map, returns `fiber.ErrUnprocessableEntity`. If a source fails to bind, `All` stops and returns that error without trying the remaining sources.
 
@@ -59,8 +61,8 @@ func (b *Bind) All(out any) error
 type User struct {
     Name      string                `query:"name" json:"name" form:"name"`
     Email     string                `json:"email" form:"email"`
-    Role      string                `header:"X-User-Role"`
-    SessionID string                `json:"session_id" cookie:"session_id"`
+    Locale    string                `header:"Accept-Language"`
+    Theme     string                `json:"theme" cookie:"theme"`
     ID        int                   `uri:"id" query:"id" json:"id" form:"id"`
 }
 
@@ -75,6 +77,10 @@ app.Post("/users", func(c fiber.Ctx) error {
     return c.JSON(user)
 })
 ```
+
+:::caution
+A source with no tag for a field still fills it from a key that matches the field's Go name, in any letter case for query, form and JSON (the default XML decoder needs the exact name, `<Locale>`). With the struct above, `?locale=fr`, a JSON `{"locale":"fr"}` and a form field `LOCALE=fr` all fill `Locale`, and since the body and the query come before the headers, they win over `Accept-Language`. So don't bind a value the client must not choose, such as a role or user ID that an authenticating proxy sends in a header, or a session ID: read it from the one source you trust, such as `c.Get("X-User-Role")` behind a proxy that overwrites that header. To keep a field to the sources it is tagged for, tag it `-` for each of the others, as in `uri:"-" query:"-" json:"-" form:"-" xml:"-" cookie:"-"`, plus `cbor:"-"` and `msgpack:"-"` if you configure those decoders. A `json:"-"` tag also leaves the field out of `c.JSON`.
+:::
 
 #### Custom Precedence
 
@@ -101,11 +107,11 @@ app.Post("/users", func(c fiber.Ctx) error {
 
 :::info
 For maximum performance, Fiber caches the precedence resolution per `reflect.Type` to reduce repeated parsing overhead.
-Additionally, the `binding_source` tag must be placed on a **top-level** field of the struct (tags inside embedded structs are ignored), and a struct may only contain **one** `binding_source` tag.
+The `binding_source` tag must be placed on a **top-level** field of the struct (tags inside embedded structs are ignored), and a struct may only contain **one** `binding_source` tag.
 
-- **Source Names**: The valid names are `uri`, `body`, `query`, `header`, and `cookie`. They are case-sensitive, surrounding spaces are ignored, and a name listed twice counts once, at its first position.
-- **Partial Lists**: If you omit sources from the tag (e.g., `binding_source:"query"`), the omitted sources (body, header, etc.) will **not** be bound at all.
-- **Unrecognized Sources**: If an invalid source name is provided in the tag (e.g., `binding_source:"invalid"`), or the struct carries more than one `binding_source` tag, `All` returns a plain error. It is not a `*BindError`: the mistake is in your struct, not in the request, so the default error handler answers with 500, even when `WithAutoHandling` is on.
+- The valid source names are `uri`, `body`, `query`, `header`, and `cookie`. They are case-sensitive, surrounding spaces are ignored, and a name listed twice counts once, at its first position.
+- If you omit sources from the tag (e.g., `binding_source:"query"`), the omitted sources (body, header, etc.) will **not** be bound at all.
+- If an invalid source name is provided in the tag (e.g., `binding_source:"invalid"`), or the struct carries more than one `binding_source` tag, `All` returns a plain error. It is not a `*BindError`: the mistake is in your struct, not in the request, so the default error handler answers with 500, even when `WithAutoHandling` is on.
 
 :::
 
@@ -113,7 +119,7 @@ Additionally, the `binding_source` tag must be placed on a **top-level** field o
 
 Binds the request body to a struct.
 
-Use tags that match the content type. For example, to parse a JSON body with a `Pass` field, declare `json:"pass"`.
+Use tags that match the content type. For example, to parse a JSON body with an `Email` field, declare `json:"email"`.
 
 | Content-Type                        | Struct Tag |
 | ----------------------------------- | ---------- |
@@ -125,7 +131,9 @@ Use tags that match the content type. For example, to parse a JSON body with a `
 | `application/vnd.msgpack`           | `msgpack`  |
 | `application/cbor`                  | `cbor`     |
 
-The decoder is chosen from the `Content-Type` header. The media type is matched case-insensitively and its parameters, such as `charset`, are ignored. A structured syntax suffix selects the matching format, so `application/vnd.api+json` binds as JSON, `application/problem+xml` as XML and `application/foo+cbor` as CBOR. MsgPack matches only `application/vnd.msgpack`, not a `+msgpack` suffix. [Custom binders](#mimetypes-and-body) are consulted first. If no decoder matches, or the header is empty, `Body` returns `fiber.ErrUnprocessableEntity` (422). MsgPack and CBOR bodies also need a decoder in the app config, see [MsgPack](#msgpack) and [CBOR](#cbor).
+The decoder is chosen from the `Content-Type` header. The media type is matched case-insensitively and its parameters, such as `charset`, are ignored. A structured syntax suffix selects the matching format, so `application/vnd.api+json` binds as JSON, `application/problem+xml` as XML and `application/foo+cbor` as CBOR. Where a subtype has several, the one after the last `+` counts ([RFC 6838, Section 4.2](https://www.rfc-editor.org/rfc/rfc6838#section-4.2)): `application/did+ld+json` binds as JSON. MsgPack matches only `application/vnd.msgpack`, not a `+msgpack` suffix. [Custom binders](#mimetypes-and-body) are consulted first. If no decoder matches, or the header is empty, `Body` returns `fiber.ErrUnprocessableEntity` (422). MsgPack and CBOR bodies also need a decoder in the app config, see [MsgPack](#msgpack) and [CBOR](#cbor).
+
+The JSON, XML, MsgPack and CBOR decoders are given what [`c.Body()`](./ctx.md#body) returns, with the request's `Content-Encoding` undone. A body that cannot be read that way fails the bind with the status `c.Body()` answers it with, whichever method decodes it (`Body`, `JSON`, `XML`, `MsgPack`, `CBOR` or `All`): `fiber.ErrUnsupportedMediaType` (415) for a coding other than `gzip` (or `x-gzip`), `deflate`, `br` (or `brotli`), `zstd` and `identity`, or for more than five codings, `fiber.ErrNotImplemented` (501) for `compress` or `x-compress`, both with an `Accept-Encoding` response header that names the codings accepted ([RFC 9110 §12.5.3](https://www.rfc-editor.org/rfc/rfc9110#section-12.5.3)), and `fiber.ErrRequestEntityTooLarge` (413) for a body that is larger than [`BodyLimit`](./fiber.md#bodylimit), streamed or once decompressed. These are returned as they are in both error-handling modes, and [`WithAutoHandling`](#withautohandling) sets their status instead of `400`. A body that is not in the coding it names is a parse failure like any other. A [custom context](./app.md#newwithcustomctx) is read through its own `Body` method, which it may replace, and the decoder is given whatever that method returns, so these errors are not returned for it, except by `All` as said below. One that keeps the `Body` of `DefaultCtx` gets the text of the error in the body's place, which the decoder reads as the payload, and that method sets the status on the response, with `Accept-Encoding` for `415` and `501`; `WithAutoHandling` replaces that status with `400` when the decoder fails. `All` reads a streamed body itself before it calls `Body`, so for a custom context too it fails with `fiber.ErrRequestEntityTooLarge` (413), in both error-handling modes, when a streamed body past `BodyLimit` is one the JSON, XML, MsgPack or CBOR decoder would read.
 
 ```go title="Signature"
 func (b *Bind) Body(out any) error
@@ -133,8 +141,8 @@ func (b *Bind) Body(out any) error
 
 ```go title="Example"
 type Person struct {
-    Name string `json:"name" xml:"name" form:"name" msgpack:"name"`
-    Pass string `json:"pass" xml:"pass" form:"pass" msgpack:"pass"`
+    Name  string `json:"name" xml:"name" form:"name" msgpack:"name"`
+    Email string `json:"email" xml:"email" form:"email" msgpack:"email"`
 }
 
 app.Post("/", func(c fiber.Ctx) error {
@@ -144,8 +152,8 @@ app.Post("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name) // john
-    log.Println(p.Pass) // doe
+    log.Printf("%q", p.Name)  // "john"
+    log.Printf("%q", p.Email) // "john@doe.com"
 
     // ...
 })
@@ -155,19 +163,19 @@ Test the handler with these `curl` commands:
 
 ```bash
 # JSON
-curl -X POST -H "Content-Type: application/json" --data "{\"name\":\"john\",\"pass\":\"doe\"}" localhost:3000
+curl -X POST -H "Content-Type: application/json" --data "{\"name\":\"john\",\"email\":\"john@doe.com\"}" localhost:3000
 
 # MsgPack
-curl -X POST -H "Content-Type: application/vnd.msgpack" --data-binary $'\x82\xa4name\xa4john\xa4pass\xa3doe'  localhost:3000
+curl -X POST -H "Content-Type: application/vnd.msgpack" --data-binary $'\x82\xa4name\xa4john\xa5email\xacjohn@doe.com'  localhost:3000
 
 # XML
-curl -X POST -H "Content-Type: application/xml" --data "<login><name>john</name><pass>doe</pass></login>" localhost:3000
+curl -X POST -H "Content-Type: application/xml" --data "<login><name>john</name><email>john@doe.com</email></login>" localhost:3000
 
 # Form URL-Encoded
-curl -X POST -H "Content-Type: application/x-www-form-urlencoded" --data "name=john&pass=doe" localhost:3000
+curl -X POST -H "Content-Type: application/x-www-form-urlencoded" --data "name=john&email=john@doe.com" localhost:3000
 
 # Multipart Form
-curl -X POST -F name=john -F pass=doe http://localhost:3000
+curl -X POST -F name=john -F email=john@doe.com http://localhost:3000
 ```
 
 ### CBOR
@@ -176,7 +184,7 @@ curl -X POST -F name=john -F pass=doe http://localhost:3000
 
 Binds the request CBOR body to a struct.
 
-It is important to specify the correct struct tag based on the content type to be parsed. For example, if you want to parse a CBOR body with a field called `Pass`, you would use a struct field with `cbor:"pass"`.
+Use the struct tag that matches the content type. For example, to parse a CBOR body with an `Email` field, declare `cbor:"email"`.
 
 ```go title="Signature"
 func (b *Bind) CBOR(out any) error
@@ -185,8 +193,8 @@ func (b *Bind) CBOR(out any) error
 ```go title="Example"
 // Field names should start with an uppercase letter
 type Person struct {
-    Name string `cbor:"name"`
-    Pass string `cbor:"pass"`
+    Name  string `cbor:"name"`
+    Email string `cbor:"email"`
 }
 
 app.Post("/", func(c fiber.Ctx) error {
@@ -196,8 +204,8 @@ app.Post("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name) // john
-    log.Println(p.Pass) // doe
+    log.Printf("%q", p.Name)  // "john"
+    log.Printf("%q", p.Email) // "john@doe.com"
 
     // ...
 })
@@ -206,14 +214,14 @@ app.Post("/", func(c fiber.Ctx) error {
 Test it with this `curl` command, once `CBORDecoder` is set:
 
 ```bash
-curl -X POST -H "Content-Type: application/cbor" --data-binary $'\xa2dnamedjohndpasscdoe' localhost:3000
+curl -X POST -H "Content-Type: application/cbor" --data-binary $'\xa2dnamedjohneemailljohn@doe.com' localhost:3000
 ```
 
 ### Form
 
 Binds the request or multipart form body data to a struct.
 
-It is important to specify the correct struct tag based on the content type to be parsed. For example, if you want to parse a form body with a field called `Pass`, you would use a struct field with `form:"pass"`.
+Use the struct tag that matches the content type. For example, to parse a form body with an `Email` field, declare `form:"email"`.
 
 ```go title="Signature"
 func (b *Bind) Form(out any) error
@@ -221,8 +229,8 @@ func (b *Bind) Form(out any) error
 
 ```go title="Example"
 type Person struct {
-    Name string `form:"name"`
-    Pass string `form:"pass"`
+    Name  string `form:"name"`
+    Email string `form:"email"`
 }
 
 app.Post("/", func(c fiber.Ctx) error {
@@ -232,8 +240,8 @@ app.Post("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name) // john
-    log.Println(p.Pass) // doe
+    log.Printf("%q", p.Name)  // "john"
+    log.Printf("%q", p.Email) // "john@doe.com"
 
     // ...
 })
@@ -242,21 +250,21 @@ app.Post("/", func(c fiber.Ctx) error {
 Run tests with the following `curl` commands for both `application/x-www-form-urlencoded` and `multipart/form-data`:
 
 ```bash
-curl -X POST -H "Content-Type: application/x-www-form-urlencoded" --data "name=john&pass=doe" localhost:3000
+curl -X POST -H "Content-Type: application/x-www-form-urlencoded" --data "name=john&email=john@doe.com" localhost:3000
 ```
 
 ```bash
-curl -X POST -H "Content-Type: multipart/form-data" -F "name=john" -F "pass=doe" localhost:3000
+curl -X POST -H "Content-Type: multipart/form-data" -F "name=john" -F "email=john@doe.com" localhost:3000
 ```
 
 :::info
-If you need to bind multipart file, you can use `*multipart.FileHeader`, `*[]*multipart.FileHeader` or `[]*multipart.FileHeader` as a field type.
+If you need to bind multipart file, you can use `*multipart.FileHeader`, `*[]*multipart.FileHeader` or `[]*multipart.FileHeader` as a field type. A request without that part leaves the field `nil` or empty and does not fail the bind, so check the field before you use it.
 :::
 
 ```go title="Example"
 type Person struct {
-    Name string                `form:"name"`
-    Pass string                `form:"pass"`
+    Name  string                `form:"name"`
+    Email string                `form:"email"`
     Avatar *multipart.FileHeader `form:"avatar"`
 }
 
@@ -266,10 +274,13 @@ app.Post("/", func(c fiber.Ctx) error {
     if err := c.Bind().Form(p); err != nil {
         return err
     }
+    if p.Avatar == nil { // no "avatar" part in the request
+        return fiber.NewError(fiber.StatusBadRequest, "avatar is required")
+    }
 
-    log.Println(p.Name) // john
-    log.Println(p.Pass) // doe
-    log.Println(p.Avatar.Filename) // file.txt
+    log.Printf("%q", p.Name)            // "john"
+    log.Printf("%q", p.Email)           // "john@doe.com"
+    log.Printf("%q", p.Avatar.Filename) // "file.txt"
 
     // ...
 })
@@ -278,13 +289,15 @@ app.Post("/", func(c fiber.Ctx) error {
 Run tests with the following `curl` command:
 
 ```bash
-curl -X POST -H "Content-Type: multipart/form-data" -F "name=john" -F "pass=doe" -F 'avatar=@filename' localhost:3000
+curl -X POST -H "Content-Type: multipart/form-data" -F "name=john" -F "email=john@doe.com" -F 'avatar=@filename' localhost:3000
 ```
 
 :::info
-`Form` reads only the request body, never the query string. A `multipart/form-data` body is read with the app's [`BodyLimit`](fiber.md#bodylimit) as its size limit, which also bounds the size of a `Content-Encoding: gzip` body after decompression. A larger body fails with an error that wraps `fasthttp.ErrBodyTooLarge`, and so does a larger urlencoded body under [`StreamRequestBody`](fiber.md#streamrequestbody).
+`Form` reads only the request body, never the query string. A `multipart/form-data` body is read with the app's [`BodyLimit`](fiber.md#bodylimit) as its size limit, which also bounds the size of a `Content-Encoding: gzip` body after decompression. A larger body fails with an error that wraps `fasthttp.ErrBodyTooLarge`, and so does a larger urlencoded body under [`StreamRequestBody`](fiber.md#streamrequestbody). A form under a `Content-Encoding` that the form parser would not undo as [`c.Body()`](./ctx.md#body) does (any coding on a urlencoded form, anything but one `gzip` on a multipart form, or a list longer than the five members `c.Body()` undoes) is not bound and fails with `binder.ErrFormContentEncoding`.
 
 On a form request, `Form` and `Body` also lowercase the case-insensitive parts of the request's own `Content-Type` (the media type and the parameter names, never the `boundary` value), so copy a value you read earlier from `Get(HeaderContentType)` if you need it to outlive the call, see [FormValue](./ctx.md#formvalue). Other body types leave the header untouched.
+
+A multipart form keeps its parts by name, not in the order they were sent, so they are bound in the sorted order of their names, and the same part wins on every bind of the form. A name in bracket notation is bound under its dotted key, together with the names that give the same key: of `user.role` and `user[role]`, a field takes the value of `user[role]`, the last, and a slice takes those of both. A file field takes the first file of its key, as it does when one name is sent twice, so of `user.avatar` and `user[avatar]` it gets the file of `user.avatar`. Of the keys that address one field, such as `role` and `Role`, the one whose first name sorts last wins, so of `team.name`, `team[Name]` and `team[name]` it is `team[Name]`. Files go by their keys instead: of the file parts `avatar` and `Avatar` the file of `avatar` wins, and of `user.avatar` and `user[Avatar]` that of `user.avatar`, whose key sorts after `user.Avatar`.
 :::
 
 #### Nested and Array Form Fields
@@ -382,7 +395,7 @@ A map of slices keeps repeated values, and splits comma-separated ones when `Ena
 
 Binds the request JSON body to a struct.
 
-It is important to specify the correct struct tag based on the content type to be parsed. For example, if you want to parse a JSON body with a field called `Pass`, you would use a struct field with `json:"pass"`.
+Use the struct tag that matches the content type. For example, to parse a JSON body with an `Email` field, declare `json:"email"`.
 
 ```go title="Signature"
 func (b *Bind) JSON(out any) error
@@ -390,8 +403,8 @@ func (b *Bind) JSON(out any) error
 
 ```go title="Example"
 type Person struct {
-    Name string `json:"name"`
-    Pass string `json:"pass"`
+    Name  string `json:"name"`
+    Email string `json:"email"`
 }
 
 app.Post("/", func(c fiber.Ctx) error {
@@ -401,8 +414,8 @@ app.Post("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name) // john
-    log.Println(p.Pass) // doe
+    log.Printf("%q", p.Name)  // "john"
+    log.Printf("%q", p.Email) // "john@doe.com"
 
     // ...
 })
@@ -411,7 +424,7 @@ app.Post("/", func(c fiber.Ctx) error {
 Run tests with the following `curl` command:
 
 ```bash
-curl -X POST -H "Content-Type: application/json" --data "{\"name\":\"john\",\"pass\":\"doe\"}" localhost:3000
+curl -X POST -H "Content-Type: application/json" --data "{\"name\":\"john\",\"email\":\"john@doe.com\"}" localhost:3000
 ```
 
 ### MsgPack
@@ -420,7 +433,7 @@ curl -X POST -H "Content-Type: application/json" --data "{\"name\":\"john\",\"pa
 
 Binds the request MsgPack body to a struct.
 
-It is important to specify the correct struct tag based on the content type to be parsed. For example, if you want to parse a Msgpack body with a field called `Pass`, you would use a struct field with `msgpack:"pass"`.
+Use the struct tag that matches the content type. For example, to parse a MsgPack body with an `Email` field, declare `msgpack:"email"`.
 
 > Fiber does not bundle a MsgPack implementation. Set `MsgPackDecoder` in the app config to the `Unmarshal` function of the library you picked; until then, binding fails with `binder.ErrMsgPackNotConfigured`. Libraries such as [shamaton-msgpack](https://github.com/shamaton/msgpack) read `msgpack` struct tags. If you use another library, you may need to update the struct tags accordingly.
 
@@ -430,8 +443,8 @@ func (b *Bind) MsgPack(out any) error
 
 ```go title="Example"
 type Person struct {
-    Name string `msgpack:"name"`
-    Pass string `msgpack:"pass"`
+    Name  string `msgpack:"name"`
+    Email string `msgpack:"email"`
 }
 
 app.Post("/", func(c fiber.Ctx) error {
@@ -441,8 +454,8 @@ app.Post("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name) // john
-    log.Println(p.Pass) // doe
+    log.Printf("%q", p.Name)  // "john"
+    log.Printf("%q", p.Email) // "john@doe.com"
 
     // ...
 })
@@ -451,14 +464,14 @@ app.Post("/", func(c fiber.Ctx) error {
 Run tests with the following `curl` command, once `MsgPackDecoder` is set:
 
 ```bash
-curl -X POST -H "Content-Type: application/vnd.msgpack" --data-binary $'\x82\xa4name\xa4john\xa4pass\xa3doe'  localhost:3000
+curl -X POST -H "Content-Type: application/vnd.msgpack" --data-binary $'\x82\xa4name\xa4john\xa5email\xacjohn@doe.com'  localhost:3000
 ```
 
 ### XML
 
 Binds the request XML body to a struct.
 
-It is important to specify the correct struct tag based on the content type to be parsed. For example, if you want to parse an XML body with a field called `Pass`, you would use a struct field with `xml:"pass"`.
+Use the struct tag that matches the content type. For example, to parse an XML body with an `Email` field, declare `xml:"email"`.
 
 ```go title="Signature"
 func (b *Bind) XML(out any) error
@@ -467,8 +480,8 @@ func (b *Bind) XML(out any) error
 ```go title="Example"
 // Field names should start with an uppercase letter
 type Person struct {
-    Name string `xml:"name"`
-    Pass string `xml:"pass"`
+    Name  string `xml:"name"`
+    Email string `xml:"email"`
 }
 
 app.Post("/", func(c fiber.Ctx) error {
@@ -478,8 +491,8 @@ app.Post("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name) // john
-    log.Println(p.Pass) // doe
+    log.Printf("%q", p.Name)  // "john"
+    log.Printf("%q", p.Email) // "john@doe.com"
 
     // ...
 })
@@ -488,13 +501,13 @@ app.Post("/", func(c fiber.Ctx) error {
 Run tests with the following `curl` command:
 
 ```bash
-curl -X POST -H "Content-Type: application/xml" --data "<login><name>john</name><pass>doe</pass></login>" localhost:3000
+curl -X POST -H "Content-Type: application/xml" --data "<login><name>john</name><email>john@doe.com</email></login>" localhost:3000
 ```
 
 ### Cookie
 
 This method is similar to [Body Binding](#body), but for cookie parameters.
-It is important to use the struct tag `cookie`. For example, if you want to parse a cookie with a field called `Age`, you would use a struct field with `cookie:"age"`.
+Use the struct tag `cookie`. For example, to parse a cookie into an `Age` field, declare `cookie:"age"`.
 
 ```go title="Signature"
 func (b *Bind) Cookie(out any) error
@@ -514,9 +527,9 @@ app.Get("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name)  // Joseph
-    log.Println(p.Age)   // 23
-    log.Println(p.Job)   // true
+    log.Printf("%q", p.Name) // "Joseph"
+    log.Println(p.Age)       // 23
+    log.Println(p.Job)       // true
 })
 ```
 
@@ -526,10 +539,12 @@ Run tests with the following `curl` command:
 curl --cookie "name=Joseph; age=23; job=true" http://localhost:8000/
 ```
 
+A tagged field binds the cookie [`c.Cookies`](./ctx.md#cookies) returns for its tag: a name sent more than once binds its first value, so a slice field gets the elements of that one cookie, and only the exact spelling counts. With `token=a; Token=b`, a `cookie:"token"` field gets `a`, and `Token=b` alone binds nothing; neither does `Auth.token` for a field promoted from an embedded `Auth`. A field of a nested struct, of a slice of structs or of a map binds from its dotted path with every tag spelled as written and an index in plain digits, such as `auth.token`, `items.0.token` or `meta.key`, so `auth.Token` or `items.00.token` binds nothing; cookie names are not read in bracket notation. A field without a `cookie` tag matches its Go name ignoring case, so tag a field whose value has to be the one `c.Cookies` returns.
+
 ### Header
 
 This method is similar to [Body Binding](#body), but for request headers.
-It is important to use the struct tag `header`. For example, if you want to parse a request header with a field called `Pass`, you would use a struct field with `header:"pass"`.
+Use the struct tag `header`. For example, to parse a request header into an `Email` field, declare `header:"email"`.
 
 ```go title="Signature"
 func (b *Bind) Header(out any) error
@@ -538,7 +553,7 @@ func (b *Bind) Header(out any) error
 ```go title="Example"
 type Person struct {
     Name     string   `header:"name"`
-    Pass     string   `header:"pass"`
+    Email    string   `header:"email"`
     Products []string `header:"products"`
 }
 
@@ -549,12 +564,12 @@ app.Get("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name)     // john
-    log.Println(p.Pass)     // doe
+    log.Printf("%q", p.Name)  // "john"
+    log.Printf("%q", p.Email) // "john@doe.com"
     // Depending on fiber.Config{EnableSplittingOnParsers: false} - default
-    log.Println(p.Products) // ["shoe,hat"]
+    log.Printf("%q", p.Products) // ["shoe,hat"]
     // With fiber.Config{EnableSplittingOnParsers: true}
-    // log.Println(p.Products) // ["shoe", "hat"]
+    // log.Printf("%q", p.Products) // ["shoe" "hat"]
 
     // ...
 })
@@ -563,7 +578,7 @@ app.Get("/", func(c fiber.Ctx) error {
 Run tests with the following `curl` command:
 
 ```bash
-curl "http://localhost:3000/" -H "name: john" -H "pass: doe" -H "products: shoe,hat"
+curl "http://localhost:3000/" -H "name: john" -H "email: john@doe.com" -H "products: shoe,hat"
 ```
 
 Header names are matched case-insensitively. A header sent on several lines, such as `-H "products: shoe" -H "products: hat"`, fills a slice with one element per line, with or without `EnableSplittingOnParsers`. With `EnableSplittingOnParsers`, each line's value is also split at its commas, the spaces and tabs around each element are removed and empty elements are skipped, so `products: shoe, hat,` followed by `products: glove` gives `["shoe", "hat", "glove"]`. A value made only of empty elements, such as `products: ,`, binds as an empty value does. Quoted strings are not parsed: a comma inside one splits as well, so `"a, b"` gives two elements.
@@ -571,7 +586,7 @@ Header names are matched case-insensitively. A header sent on several lines, suc
 ### Query
 
 This method is similar to [Body Binding](#body), but for query parameters.
-It is important to use the struct tag `query`. For example, if you want to parse a query parameter with a field called `Pass`, you would use a struct field with `query:"pass"`.
+Use the struct tag `query`. For example, to parse a query parameter into an `Email` field, declare `query:"email"`.
 
 ```go title="Signature"
 func (b *Bind) Query(out any) error
@@ -580,7 +595,7 @@ func (b *Bind) Query(out any) error
 ```go title="Example"
 type Person struct {
     Name     string   `query:"name"`
-    Pass     string   `query:"pass"`
+    Email    string   `query:"email"`
     Products []string `query:"products"`
 }
 
@@ -591,12 +606,12 @@ app.Get("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name)     // john
-    log.Println(p.Pass)     // doe
+    log.Printf("%q", p.Name)  // "john"
+    log.Printf("%q", p.Email) // "john@doe.com"
     // Depending on fiber.Config{EnableSplittingOnParsers: false} - default
-    log.Println(p.Products) // ["shoe,hat"]
+    log.Printf("%q", p.Products) // ["shoe,hat"]
     // With fiber.Config{EnableSplittingOnParsers: true}
-    // log.Println(p.Products) // ["shoe", "hat"]
+    // log.Printf("%q", p.Products) // ["shoe" "hat"]
 
     // ...
 })
@@ -605,11 +620,11 @@ app.Get("/", func(c fiber.Ctx) error {
 Run tests with the following `curl` command:
 
 ```bash
-curl "http://localhost:3000/?name=john&pass=doe&products=shoe,hat"
+curl "http://localhost:3000/?name=john&email=john@doe.com&products=shoe,hat"
 ```
 
 :::info
-`EnableSplittingOnParsers` applies to the Cookie, Form, Header, Query, and RespHeader binders. The Header and RespHeader binders also remove the spaces and tabs around each element and skip empty elements (see [Header](#header)); the Cookie, Form and Query binders keep each element as written. For more parser settings, please refer to [Config](fiber.md#enablesplittingonparsers)
+`EnableSplittingOnParsers` applies to the Cookie, Form, Header, Query, and RespHeader binders. The Header and RespHeader binders also remove the spaces and tabs around each element and skip empty elements (see [Header](#header)); the Cookie, Form and Query binders keep each element as written. A value whose key is longer than 1,024 bytes is not split: a slice of strings or a map of them gets it as one element. A slice of numbers, such as `[]int`, reads a comma-separated value as a list either way, with splitting on or off. For more parser settings, please refer to [Config](fiber.md#enablesplittingonparsers)
 :::
 
 #### Array Query Parameters
@@ -798,7 +813,7 @@ Query and form binding share the same decoder, so the full notation reference in
 ### RespHeader
 
 This method is similar to [Body Binding](#body), but for response headers.
-It is important to use the struct tag `respHeader`. For example, if you want to parse a response header with a field called `Pass`, you would use a struct field with `respHeader:"pass"`.
+Use the struct tag `respHeader`. For example, to parse a response header into an `Email` field, declare `respHeader:"email"`.
 
 It reads the headers of the response being built, such as those set by earlier handlers or middleware, not the request headers.
 
@@ -809,14 +824,14 @@ func (b *Bind) RespHeader(out any) error
 ```go title="Example"
 type Person struct {
     Name     string   `respHeader:"name"`
-    Pass     string   `respHeader:"pass"`
+    Email    string   `respHeader:"email"`
     Products []string `respHeader:"products"`
 }
 
 app.Get("/", func(c fiber.Ctx) error {
     // Response headers, set here for the example
     c.Set("name", "john")
-    c.Set("pass", "doe")
+    c.Set("email", "john@doe.com")
     c.Set("products", "shoe,hat")
 
     p := new(Person)
@@ -825,12 +840,12 @@ app.Get("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name)     // john
-    log.Println(p.Pass)     // doe
+    log.Printf("%q", p.Name)  // "john"
+    log.Printf("%q", p.Email) // "john@doe.com"
     // Depending on fiber.Config{EnableSplittingOnParsers: false} - default
-    log.Println(p.Products) // ["shoe,hat"]
+    log.Printf("%q", p.Products) // ["shoe,hat"]
     // With fiber.Config{EnableSplittingOnParsers: true}
-    // log.Println(p.Products) // ["shoe", "hat"]
+    // log.Printf("%q", p.Products) // ["shoe" "hat"]
 
     // ...
     return nil
@@ -842,7 +857,7 @@ With `EnableSplittingOnParsers`, a response header value is split as a request h
 ### URI
 
 This method is similar to [Body Binding](#body), but for path parameters.
-It is important to use the struct tag `uri`. For example, if you want to parse a path parameter with a field called `Pass`, you would use a struct field with `uri:"pass"`.
+Use the struct tag `uri`. For example, to parse a path parameter into an `Email` field, declare `uri:"email"`.
 
 ```go title="Signature"
 func (b *Bind) URI(out any) error
@@ -901,7 +916,7 @@ app.Get("/", func(c fiber.Ctx) error {
 
 ## BindError
 
-When a bind method fails to parse (e.g. invalid JSON, bad type conversion), the behavior depends on the error-handling mode. In **manual handling** (the default), the binder returns a `*BindError` wrapping the underlying error — use `errors.As` to extract it and branch on the binding source or field. An error that is, or wraps, a `*fiber.Error`, such as one returned by a custom binder's `Parse` or by a custom `JSONDecoder`, is returned as that `*fiber.Error` instead. In **automatic handling** (enabled via `WithAutoHandling`), parse failures are instead converted to a `*fiber.Error` with HTTP status 400; `*BindError` is never surfaced to the caller in that mode. If you are using `WithAutoHandling`, check for `*fiber.Error` or an HTTP 400 response rather than using `errors.As` for `*BindError`. The default error handler answers a `*BindError` with `500 Internal Server Error`, so return a client error yourself, as in the example below, when the request is at fault.
+When a bind method fails to parse (e.g. invalid JSON, bad type conversion), the behavior depends on the error-handling mode. In **manual handling** (the default), the binder returns a `*BindError` wrapping the underlying error; use `errors.As` to extract it and branch on the binding source or field. An error that is, or wraps, a `*fiber.Error`, such as one returned by a custom binder's `Parse` or by a custom `JSONDecoder`, is returned as that `*fiber.Error` instead. In **automatic handling** (enabled via `WithAutoHandling`), parse failures are instead converted to a `*fiber.Error` with HTTP status 400; `*BindError` is never surfaced to the caller in that mode. If you are using `WithAutoHandling`, check for `*fiber.Error` or an HTTP 400 response rather than using `errors.As` for `*BindError`. The default error handler answers a `*BindError` with `500 Internal Server Error`, so return a client error yourself, as in the example below, when the request is at fault.
 
 ```go
 type BindError struct {
@@ -1085,7 +1100,7 @@ For more control over error handling, you can use the following methods.
 
 If you want to handle binder errors automatically, you can use `WithAutoHandling`.
 If binding fails, it will return a `*fiber.Error` with the message `Bad request: ...` and set HTTP status to `400 Bad Request`.
-This function does NOT panic therefore you must still return on error explicitly
+This function does not panic, so you must still return on error explicitly.
 
 ```go title="Signature"
 func (b *Bind) WithAutoHandling() *Bind
@@ -1112,9 +1127,53 @@ The setting is not limited to one call: it applies to every later bind of the re
 func (b *Bind) SkipValidation(skip bool) *Bind
 ```
 
+### ValidationSkipped
+
+`ValidationSkipped` reports the setting `SkipValidation` made, so code that changes it for its own binds, such as a middleware, can put back what it found.
+
+```go title="Signature"
+func (b *Bind) ValidationSkipped() bool
+```
+
+```go
+skipped := c.Bind().ValidationSkipped()
+c.Bind().SkipValidation(true)
+defer c.Bind().SkipValidation(skipped)
+```
+
+## Reading the body yourself
+
+To decode a body yourself, as a middleware may, read it the way the body binders do.
+
+### BodyBytes
+
+`BodyBytes` returns the request body with its content codings undone and a streamed body held to `BodyLimit`. It fails as the body binders fail, whatever the response already holds: `ErrUnsupportedMediaType` for a `Content-Encoding` the body cannot be decoded from, `ErrNotImplemented` for one that is not implemented (both setting `Accept-Encoding` to the accepted codings), `ErrRequestEntityTooLarge` past `BodyLimit`, and a bind error for any other read failure. Unlike `c.Body()`, it never returns the text of an error in the body's place.
+
+```go title="Signature"
+func (b *Bind) BodyBytes() ([]byte, error)
+```
+
+### DecoderMediaType
+
+`DecoderMediaType` returns the media type [`Body`](#body) picks its decoder by: lower-cased, without parameters, and with a structured syntax suffix read from its last `+`, so `application/vnd.api+json` and `application/did+ld+json` are `application/json`. It is the binder's decoder key, not the type as sent: for those requests [`c.MediaType()`](./ctx.md#mediatype) returns `application/vnd.api+json` and `application/did+ld+json`.
+
+```go title="Signature"
+func (b *Bind) DecoderMediaType() string
+```
+
+```go
+if c.Bind().DecoderMediaType() != fiber.MIMEApplicationJSON {
+    return fiber.ErrUnsupportedMediaType
+}
+body, err := c.Bind().BodyBytes()
+if err != nil {
+    return err
+}
+```
+
 ## SetParserDecoder
 
-Allows you to configure the decoder behind the Cookie, Form, Header, Query, RespHeader, and URI binders (and `Body` for form content) based on schema options, providing the possibility to add custom types for parsing. JSON, XML, CBOR, and MsgPack bodies are not affected. The function lives in the `github.com/gofiber/fiber/v3/binder` package.
+Configures the decoder behind the Cookie, Form, Header, Query, RespHeader, and URI binders (and `Body` for form content) through schema options, and lets you add custom types for parsing. JSON, XML, CBOR, and MsgPack bodies are not affected. The function lives in the `github.com/gofiber/fiber/v3/binder` package.
 
 ```go title="Signature"
 func SetParserDecoder(parserConfig binder.ParserConfig)
@@ -1135,12 +1194,15 @@ type ParserConfig struct {
 type ParserType struct {
     CustomType any
     Converter  func(string) reflect.Value
+    ConverterE func(string) (reflect.Value, error)
 }
 ```
 
 - `IgnoreUnknownKeys`: when `false`, a request key that names no field fails the bind with `schema: invalid path "<key>"`. Fiber's default is `true`.
-- `ParserType`: registers a `Converter` for the type of `CustomType`. The converter returns `reflect.Value{}` to reject a value, which fails the bind with a `fiber.ConversionError`.
+- `ParserType` registers a converter for the type of `CustomType`. Fiber uses `ConverterE` when it is set and `Converter` otherwise. A converter can reject a value by returning an invalid `reflect.Value{}`. `ConverterE` can also reject a value by returning an error, which is stored in `fiber.ConversionError.Err`.
 - `ZeroEmpty`: when `true`, an empty value sets the field to its zero value, which for a slice field is one zero element and for a pointer field a non-nil pointer to the zero value. When `false`, an empty value leaves a plain field unchanged and a slice field empty, while a pointer field still gets a non-nil pointer to the zero value. Fiber's default is `true`.
+
+In the default error-handling mode, use `errors.As` to extract `fiber.MultiError` as shown in [Inspecting the underlying error](#inspecting-the-underlying-error). Call `errors.Is` or `errors.As` on the map entry for the failed request key to inspect the error from `ConverterE`.
 
 ```go title="Example"
 
@@ -1152,18 +1214,18 @@ func (ct *CustomTime) String() string {
     return t
 }
 
-// Converter for CustomTime type with format "2006-01-02"
-var timeConverter = func(value string) reflect.Value {
-    fmt.Println("timeConverter:", value)
-    if v, err := time.Parse("2006-01-02", value); err == nil {
-        return reflect.ValueOf(CustomTime(v))
+// Converter for CustomTime type with format "2006-01-02"; its error ends up in the bind error
+var timeConverter = func(value string) (reflect.Value, error) {
+    v, err := time.Parse("2006-01-02", value)
+    if err != nil {
+        return reflect.Value{}, err
     }
-    return reflect.Value{}
+    return reflect.ValueOf(CustomTime(v)), nil
 }
 
 customTime := binder.ParserType{
     CustomType: CustomTime{},
-    Converter:  timeConverter,
+    ConverterE: timeConverter,
 }
 
 // Add custom type to the Decoder settings
@@ -1284,7 +1346,7 @@ Defaults are applied by the decoder behind the `query`, `form`, `header`, `cooki
 ```go title="Example"
 type Person struct {
     Name     string     `query:"name,default:john"`
-    Pass     string     `query:"pass"`
+    Email    string     `query:"email"`
     Products []string   `query:"products,default:shoe|hat"`
 }
 
@@ -1295,9 +1357,9 @@ app.Get("/", func(c fiber.Ctx) error {
         return err
     }
 
-    log.Println(p.Name)     // john
-    log.Println(p.Pass)     // doe
-    log.Println(p.Products) // ["shoe", "hat"]
+    log.Printf("%q", p.Name)     // "john"
+    log.Printf("%q", p.Email)    // "john@doe.com"
+    log.Printf("%q", p.Products) // ["shoe" "hat"]
 
     // ...
 })
@@ -1306,7 +1368,7 @@ app.Get("/", func(c fiber.Ctx) error {
 Run tests with the following `curl` command:
 
 ```bash
-curl "http://localhost:3000/?pass=doe"
+curl "http://localhost:3000/?email=john@doe.com"
 ```
 
 ## Required Fields

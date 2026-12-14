@@ -14,13 +14,13 @@ sidebar_position: 8
 Running Fiber behind a reverse proxy is a common production setup.
 Reverse proxies can handle:
 
-- **HTTPS/TLS termination** (offloading SSL certificates)
-- **Protocol upgrades** (HTTP/2, HTTP/3 support)
-- **Request routing & load balancing**
-- **Caching & compression**
-- **Security features** (rate limiting, WAF, DDoS mitigation)
+- HTTPS/TLS termination (offloading SSL certificates)
+- Protocol upgrades (HTTP/2, HTTP/3 support)
+- Request routing and load balancing
+- Caching and compression
+- Security features (rate limiting, WAF, DDoS mitigation)
 
-Some Fiber features (like [`SendEarlyHints`](../api/ctx.md#sendearlyhints)) work best with **HTTP/2 or newer**, which is easiest to enable using a reverse proxy.
+Some Fiber features (like [`SendEarlyHints`](../api/ctx.md#sendearlyhints)) work best with HTTP/2 or newer, which is easiest to enable using a reverse proxy.
 
 ### Popular Reverse Proxies
 
@@ -36,7 +36,7 @@ When your Fiber application is behind a reverse proxy, the TCP connection comes 
 :::warning Security Warning
 Proxy headers can be easily spoofed by malicious clients. **Always** configure `TrustProxyConfig` to validate the proxy IP address, otherwise attackers can forge headers to bypass IP-based access controls, rate limiting, or geolocation features.
 
-In addition, your reverse proxy should be configured to **set or overwrite** the forwarding header you choose (for example, `X-Forwarded-For`) based on the real client connection, or to use its real IP / PROXY protocol features. Do not simply pass through client-supplied forwarding headers, or `c.IP()` may still be controlled by an attacker even when `TrustProxyConfig` is correct.
+In addition, your reverse proxy should be configured to **set or overwrite** the forwarding header you choose (for example, `X-Forwarded-For`) based on the real client connection, or to use its real IP / PROXY protocol features. Do not pass client-supplied forwarding headers through unchanged, or `c.IP()` may still be controlled by an attacker even when `TrustProxyConfig` is correct.
 :::
 
 :::info Chain parsing with `EnableIPValidation`
@@ -59,11 +59,11 @@ A length bound limits the size of one key, not the number of keys. Use expiratio
 
 ### Configuration
 
-To enable reading the client IP from proxy headers, you must configure **three settings**:
+To enable reading the client IP from proxy headers, you must configure three settings:
 
-1. **`TrustProxy`** - Enable proxy header trust (must be `true`)
-2. **`ProxyHeader`** - Specify which header contains the client IP
-3. **`TrustProxyConfig`** - Define which proxy IPs to trust
+1. **`TrustProxy`**: enable proxy header trust (must be `true`)
+2. **`ProxyHeader`**: specify which header contains the client IP
+3. **`TrustProxyConfig`**: define which proxy IPs to trust
 
 When the header is a chain your proxy appends to, such as `X-Forwarded-For`, also enable **`EnableIPValidation`** so that `c.IP()` resolves a single client IP instead of returning the raw chain. A proxy that overwrites the header with one address, or a single-IP header such as `X-Real-IP` or `CF-Connecting-IP`, does not need it.
 
@@ -116,7 +116,8 @@ TrustProxyConfig: fiber.TrustProxyConfig{
         "2001:db8::/32",        // IPv6 range
     },
 
-    // Or use convenience flags:
+    // Or use convenience flags. Set only those that match where your proxy
+    // runs: each one lets every host in its range set the client IP
     Loopback:   true,  // Trust 127.0.0.0/8, ::1/128
     LinkLocal:  true,  // Trust 169.254.0.0/16, fe80::/10
     Private:    true,  // Trust 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7
@@ -178,9 +179,12 @@ func main() {
         return c.SendString("Your IP: " + c.IP())
     })
 
-    log.Fatal(app.Listen(":3000"))
+    // Listen on loopback only, so clients cannot bypass Nginx
+    log.Fatal(app.Listen("127.0.0.1:3000"))
 }
 ```
+
+Nginx sets `$host` from the `Host` the client sent, so behind this config `c.Host()`, `c.Hostname()` and `c.BaseURL()` are still chosen by the client. Check them against your own host names before you build absolute links or redirects from them.
 
 ### Scheme and Host Behind a Proxy
 
@@ -194,7 +198,7 @@ For an untrusted peer Fiber ignores these headers and uses the connection itself
 
 ### Testing Your Configuration
 
-You can verify your configuration is working:
+You can verify your configuration is working with a temporary route. Remove it once you are done, or keep it off the public listener: it shows anyone who asks the proxy's address and whether forwarded headers are trusted.
 
 ```go
 app.Get("/debug", func(c fiber.Ctx) error {
@@ -247,8 +251,8 @@ With this configuration, Traefik terminates TLS and serves your app over HTTP/2.
 
 Early Hints (103 responses) are defined for HTTP and can be delivered over HTTP/1.1 and HTTP/2/3. In practice, browsers process 103 most reliably over HTTP/2/3. Many reverse proxies also support HTTP/3 (QUIC):
 
-- **Nginx**
-- **Traefik**
+- Nginx
+- Traefik
 
 Enabling HTTP/3 is optional but can provide lower latency and improved performance for clients that support it. If you enable HTTP/3, your Early Hints responses will still work as expected.
 For more details, see the official documentation:

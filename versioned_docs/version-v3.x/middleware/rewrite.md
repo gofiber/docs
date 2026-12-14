@@ -4,7 +4,7 @@ id: rewrite
 
 # Rewrite
 
-The Rewrite middleware remaps the request path using custom rules, helping with backward compatibility and cleaner URLs. Rules are tried in the order you write them and the first match wins.
+The Rewrite middleware remaps the request path using custom rules, for example to keep old URLs working or to serve cleaner ones. Rules are tried in the order you write them and the first match wins.
 
 ## Signatures
 
@@ -68,6 +68,10 @@ asterisks, then the key itself. That is a rough reading of "most specific", not
 an exact one, so a long wildcard rule can still outrank a shorter exact one.
 `RuleList` is the exact control.
 :::
+
+## Escaped targets
+
+`c.Path()` holds the rewritten path as written. With `UnescapePath` off, which is the default, a `net/http` handler or a `fasthttp` handler registered as a route handler is answered with `404 Not Found` for a path that holds a byte a path may not carry raw, such as a space, a byte of UTF-8, `[`, `]` or `|`, so write such a target escaped: `/My%20Docs/$1`, not `/My Docs/$1`. A `%` that begins no escape is a mistake of the same kind: a `net/http` handler is answered with `400 Bad Request` for it, as `net/http`'s own server would, so write a literal `%` as `%25`: `/discount/50%25`, not `/discount/50%`. `proxy.Balancer`, `proxy.DomainForward` and `proxy.BalancerForward` answer `400 Bad Request` for either, see the [proxy notes](./proxy.md#request-target). With `UnescapePath` on, `c.Path()` is decoded and the handler is given the path escaped, so neither a byte of this kind nor a `%` refuses the request. See the [adaptor notes](./adaptor.md#notes-and-limitations).
 
 ## Middleware order
 

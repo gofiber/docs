@@ -10,13 +10,11 @@ import MethodIndex from '@site/src/components/method-index';
 
 The `Request` struct in Fiber's HTTP client represents an HTTP request. It encapsulates the data required to send a request, including:
 
-- **URL**: The endpoint to which the request is sent.
-- **Method**: The HTTP method (GET, POST, PUT, DELETE, etc.).
-- **Headers**: Key-value pairs that provide additional information about the request or guide how the response should be processed.
-- **Body**: The data sent with the request, commonly used with methods like POST and PUT.
-- **Query Parameters**: Parameters appended to the URL to pass additional data or modify the request's behavior.
-
-This structure is designed to be both flexible and efficient, allowing you to easily build and modify HTTP requests as needed.
+- URL: the endpoint to which the request is sent.
+- Method: the HTTP method (GET, POST, PUT, DELETE, etc.).
+- Headers: key-value pairs that provide additional information about the request or guide how the response should be processed.
+- Body: the data sent with the request, commonly used with methods like POST and PUT.
+- Query parameters: parameters appended to the URL to pass additional data or modify the request's behavior.
 
 ```go
 type Request struct {
@@ -204,7 +202,9 @@ func (r *Request) Context() context.Context
 
 **SetContext** sets the `context.Context` for the request, allowing you to cancel or time out the request. See the [Go blog](https://blog.golang.org/context) and [context](https://pkg.go.dev/context) docs for more details.
 
-A deadline bounds the exchange at the transport. A cancellation ends it on a client from `client.New` as well: the connection the request was using is closed, so neither the goroutine nor the connection outlives the call once the connection is open. A cancellation while the client is still dialing, or waiting for a free connection, takes effect when the dial or the wait ends, and the connection it produced is then closed unused: the built-in dialer gives up after 3 seconds, a dialer set with `SetDial` or `SetProxyURL` bounds itself. With `SetStreamResponseBody(true)` a cancellation does not reach the transport: the caller returns at once, the exchange waits for the server or the client's timeouts, and a body already being streamed ends when it is closed. A timeout or deadline does reach it, since the connection takes it as its read and write deadline, so give a streamed request one (`SetTimeout`, or a context with a deadline): a server that never answers then leaves no goroutine or connection behind once it passes. A wrapped `fasthttp` client (`NewWithClient`, `NewWithHostClient`, `NewWithLBClient`) returns the caller at once while its exchange ends on its own, when the server answers or the client's own timeouts pass, so give such a client `ReadTimeout` and `WriteTimeout`.
+A deadline bounds the exchange at the transport. A cancellation ends it on a client from `client.New` as well: the connection the request was using is closed, so neither the goroutine nor the connection outlives the call once the connection is open. A cancellation while the client is still dialing, or waiting for a free connection, takes effect when the dial or the wait ends, and the connection it produced is then closed unused: the built-in dialer gives up after 3 seconds, a dialer set with `SetDial` bounds itself, and the one `SetProxyURL` installs gives up when the request's timeout passes, see the client's [SetTimeout](./rest.md#settimeout); without a timeout it gives up after 3 seconds as well. With `SetStreamResponseBody(true)` a cancellation does not reach the transport: the caller returns at once, the exchange waits for the server or the client's timeouts, and a body already being streamed ends when it is closed. A timeout or deadline does reach it, since the connection takes it as its read and write deadline, so give a streamed request one (`SetTimeout`, or a context with a deadline): a server that never answers then leaves no goroutine or connection behind once it passes. A wrapped `fasthttp` client (`NewWithClient`, `NewWithHostClient`, `NewWithLBClient`) returns the caller at once while its exchange ends on its own, when the server answers or the client's own timeouts pass, so give such a client `ReadTimeout` and `WriteTimeout`.
+
+A body set as a stream (`RawRequest.SetBodyStream`) is not read once the call has returned, whichever client sent it, not even by an exchange that goes on after its call. A call whose context ends therefore returns only after a read of the stream that is in progress has, and closes the stream if it is an `io.Closer`: an `*io.PipeReader`, `*os.File` or `net.Conn` at once, which ends a read blocked on it, and any other reader once that read has returned, as its `Close` may not be safe during a `Read`. A reader that can block should bound itself. A relayed `c.BodyStream()` is bounded by the server's `ReadTimeout`: when its upload stalls, the call returns once more of it arrives or that timeout passes.
 
 ```go title="Signature"
 func (r *Request) SetContext(ctx context.Context) *Request
@@ -219,7 +219,7 @@ func (r *Request) Header(key string) []string
 ```
 
 :::info
-When the request is sent, the client's headers are applied first and the request's own headers with the same key replace them rather than being appended. Each send clears those keys before applying them again, so sending the same request twice does not accumulate values.
+When the request is sent, the client's headers are applied first and the request's own headers with the same key replace them rather than being appended. Each send clears those keys before applying them again, so sending the same request twice does not accumulate values. It also removes the headers the previous send took from its client, so a request that is sent again through another client, or after the client was reset, does not carry them.
 :::
 
 ### Headers
@@ -535,7 +535,7 @@ func (r *Request) Boundary() string
 
 ## SetBoundary
 
-**SetBoundary** sets the multipart boundary for file uploads. Without one, a boundary made of `FiberFormBoundary` and 16 random characters is generated when a request with files is sent.
+**SetBoundary** sets the multipart boundary for file uploads. Without one, a boundary made of `FiberFormBoundary` and 16 random characters is generated when a request with files is sent. A boundary that is not a token, such as `a:b` or one with a space, is written as a quoted string in the `Content-Type` header (`multipart/form-data; boundary="a:b"`), as a parameter value has to be ([RFC 9110, Section 5.6.6](https://www.rfc-editor.org/rfc/rfc9110#section-5.6.6)); the parts of the body are delimited by the boundary as it was set. A boundary that [RFC 2046, Section 5.1.1](https://www.rfc-editor.org/rfc/rfc2046#section-5.1.1) does not allow fails the request before it is sent.
 
 ```go title="Signature"
 func (r *Request) SetBoundary(b string) *Request
@@ -656,13 +656,13 @@ func (r *Request) PathParams() iter.Seq2[string, string]
 
 **SetPathParam** sets a single path parameter key-value pair, overriding previously set values.
 
-Placeholders are matched as `:name`, and where several registered names fit, the longest one wins, so a name holding a `-`, `.` or `:` resolves as itself. A name otherwise ends at a path-segment boundary (`/`, `-`, `.`, `:`, `\`, `?` or `#`), so `:id` does not also match the start of `:idx`. Values are percent-encoded with path-segment rules, and each placeholder is resolved once — a substituted value is never scanned for further placeholders. A placeholder with no value set is sent as written.
+Placeholders are matched as `:name`, and where several registered names fit, the longest one wins, so a name holding a `-`, `.` or `:` resolves as itself. A name otherwise ends at a path-segment boundary (`/`, `-`, `.`, `:`, `\`, `?` or `#`), so `:id` does not also match the start of `:idx`. Values are percent-encoded with path-segment rules, and each placeholder is resolved once: a substituted value is never scanned for further placeholders. A placeholder with no value set is sent as written.
 
-A value stays inside the one path segment its placeholder occupies. Path normalizing percent-decodes the path before it collapses `.` and `..`, so escaping a separator is not enough on its own: a value containing `/` or `\`, a value that is exactly `.` or `..`, or an empty value — which leaves a `//` that collapses and drops the segment — fails the request with `ErrPathParamInPath` rather than changing the path the template set. So does a value whose part before the first `;` is empty, `.` or `..`, such as `..;`, `..;jsessionid=x`, `.;` or `;x`: normalizing writes the `;` raw, and servlet containers such as Tomcat strip `;` parameters before they resolve dot segments, so `/files/public/..;/report.pdf` is `/files/report.pdf` there. A `%2F` you write yourself is not a separator — it is escaped to `%252F` and decodes back to the literal text `%2F`.
+A value stays inside the one path segment its placeholder occupies. Path normalizing percent-decodes the path before it collapses `.` and `..`, so escaping a separator is not enough on its own: a value containing `/` or `\`, a value that is exactly `.` or `..`, or an empty value (which leaves a `//` that collapses and drops the segment) fails the request with `ErrPathParamInPath` rather than changing the path the template set. So does a value whose part before the first `;` is empty, `.` or `..`, such as `..;`, `..;jsessionid=x`, `.;` or `;x`: normalizing writes the `;` raw, and servlet containers such as Tomcat strip `;` parameters before they resolve dot segments, so `/files/public/..;/report.pdf` is `/files/report.pdf` there. A `%2F` you write yourself is not a separator: it is escaped to `%252F` and decodes back to the literal text `%2F`.
 
-The host can be templated too (`https://:tenant.example.com/api`). A placeholder in the authority whose name is only digits is treated as the port and is left unchanged, and the colons inside an IPv6 literal such as `http://[2001:db8::1]/api` are part of the address rather than placeholders. A value substituted into the authority is **not** escaped — a `%XX` below `0x80` inside a host makes the URL parser discard the rest of the URL — so it must already be a valid host: unreserved characters, `$`, `&`, `+`, `=` and valid UTF-8 for an IDN label. Malformed UTF-8 is rejected too — the bytes reach the `Host` header verbatim, and an overlong sequence such as `%C0%AF` is a `/` to a lenient decoder. Anything else, including a `:` or `@` that would add a port or a userinfo section and send the request to another host, fails the request with `ErrPathParamInHost`. A port can still be templated by giving the placeholder a name that is not all digits, as in `https://example.com::port/api`.
+The host can be templated too (`https://:tenant.example.com/api`). A placeholder in the authority whose name is only digits is treated as the port and is left unchanged, and the colons inside an IPv6 literal such as `http://[2001:db8::1]/api` are part of the address rather than placeholders. A value substituted into the authority is **not** escaped (a `%XX` below `0x80` inside a host makes the URL parser discard the rest of the URL), so it must already be a valid host: unreserved characters, `$`, `&`, `+`, `=` and valid UTF-8 for an IDN label. Malformed UTF-8 is rejected too: the bytes reach the `Host` header verbatim, and an overlong sequence such as `%C0%AF` is a `/` to a lenient decoder. Anything else, including a `:` or `@` that would add a port or a userinfo section and send the request to another host, fails the request with `ErrPathParamInHost`. A port can still be templated by giving the placeholder a name that is not all digits, as in `https://example.com::port/api`.
 
-`SetDisablePathNormalizing(true)` on the client or request turns that check off for `/` and `\`, but only for a client that Fiber knows sends the path as built: one whose wrapped fasthttp client has path normalizing turned off and has not served a host while it was on. [SetDisablePathNormalizing](./rest.md#setdisablepathnormalizing) on the client does that for a client from `New`, `NewWithHostClient` or `NewWithLBClient`. A `fasthttp.Client` given to [NewWithClient](./rest.md#newwithclient) may have served hosts already and Fiber cannot tell, so it counts only when it was created with `DisablePathNormalizing: true`. Nothing decodes the path afterwards then, a `/` in a value is emitted as `%2F` and the value is sent as one segment. Whether it stays one segment is up to the server — one that unescapes paths, including a Fiber server configured with `UnescapePath`, decodes it again while routing. On any other client the check stays on, whatever the client or the request asks for, so a value such as `x/../../admin` is rejected rather than changing the path that is sent. The values the setting never lets through are `.` and `..`, which would go out as dot segments that the receiving server resolves, and an empty value, which leaves a `//` that a server merging slashes drops: no escape keeps them in place. Each of them followed by `;` parameters, such as `..;`, stays rejected as well. A `?` or `#` in a value is always contained; normalizing does not decode those.
+`SetDisablePathNormalizing(true)` on the client or request turns that check off for `/` and `\`, but only for a client that Fiber knows sends the path as built: one whose wrapped fasthttp client has path normalizing turned off and has not served a host while it was on. [SetDisablePathNormalizing](./rest.md#setdisablepathnormalizing) on the client does that for a client from `New`, `NewWithHostClient` or `NewWithLBClient`. A `fasthttp.Client` given to [NewWithClient](./rest.md#newwithclient) may have served hosts already and Fiber cannot tell, so it counts only when it was created with `DisablePathNormalizing: true`. Nothing decodes the path afterwards then; a `/` in a value is emitted as `%2F` and the value is sent as one segment. Whether it stays one segment is up to the server: one that unescapes paths, including a Fiber server configured with `UnescapePath`, decodes it again while routing. On any other client the check stays on, whatever the client or the request asks for, so a value such as `x/../../admin` is rejected rather than changing the path that is sent. The values the setting never lets through are `.` and `..`, which would go out as dot segments that the receiving server resolves, and an empty value, which leaves a `//` that a server merging slashes drops: no escape keeps them in place. Each of them followed by `;` parameters, such as `..;`, stays rejected as well. A `?` or `#` in a value is always contained; normalizing does not decode those.
 
 ```go title="Signature"
 func (r *Request) SetPathParam(key, val string) *Request
@@ -749,7 +749,7 @@ func (r *Request) SetCBOR(v any) *Request
 
 ## SetRawBody
 
-**SetRawBody** sets the request body to raw bytes.
+**SetRawBody** sets the request body to raw bytes. When reusing a request, Fiber clears the previous body's generated `Content-Type` and the `Accept` generated for JSON before applying the current client and request headers. Use `SetHeader` to explicitly keep a header with the same value as a generated one.
 
 ```go title="Signature"
 func (r *Request) SetRawBody(v []byte) *Request
@@ -899,7 +899,7 @@ func (r *Request) File(name string) *File
 
 ### Files
 
-**Files** returns all files in the request as a slice. The returned slice is valid only until the request is released.
+**Files** returns all files in the request as a slice. The returned slice is valid only until the request is released, which may set its elements to nil.
 
 ```go title="Signature"
 func (r *Request) Files() []*File
@@ -915,7 +915,7 @@ func (r *Request) FileByPath(path string) *File
 
 ### AddFile
 
-**AddFile** adds a single file to the request from a file path.
+**AddFile** adds a single file to the request from a file path. The file is opened on every send, so the request can be sent again.
 
 ```go title="Signature"
 func (r *Request) AddFile(path string) *Request
@@ -954,7 +954,7 @@ fmt.Println(string(resp.Body()))
 
 ### AddFileWithReader
 
-**AddFileWithReader** adds a single file to the request from an `io.ReadCloser`.
+**AddFileWithReader** adds a single file to the request from an `io.ReadCloser`. The request takes over the reader: the first send reads and closes it, so set a new one with `SetReader` before sending the request again, and a request released unsent closes it too.
 
 ```go title="Signature"
 func (r *Request) AddFileWithReader(name string, reader io.ReadCloser) *Request
@@ -1095,15 +1095,18 @@ Redirects are followed only for `GET`, `HEAD` and `QUERY` requests. Other method
 
 While redirects are followed:
 
-- After a `301`, `302` or `303` the request is repeated as a `GET` without its body; a `HEAD` stays a `HEAD`. A `307` or `308` keeps the method and the body. The trailer section goes with the body, instead of reaching the target as header lines; a request whose section announces more than 16 names fails the redirect with `ErrRedirectTrailers`.
-- When the target is on another host, the `Authorization`, `Proxy-Authorization`, `Proxy-Authenticate`, `WWW-Authenticate`, `Cookie` and `Cookie2` headers are dropped. They are removed whatever case they are stored under. The names set with [SetRedirectSensitiveHeaders](#setredirectsensitiveheaders) on the request or the client are dropped with them. The same host on any port, and its subdomains, keep them.
+- After a `301`, `302` or `303` the request is repeated as a `GET` without its body; a `HEAD` stays a `HEAD`. The fields that framed or described the body go with it ([RFC 9110, Section 15.4](https://www.rfc-editor.org/rfc/rfc9110#section-15.4)): `Content-Type`, `Content-Length`, `Content-Encoding`, `Content-Language`, `Content-Location`, `Content-Range`, `Last-Modified`, `Transfer-Encoding`, `Expect` and the digests `Digest`, `Content-Digest`, `Repr-Digest` and `Content-MD5`. The trailer section goes with the body too, instead of reaching the target as header lines; a request whose section announces more than 16 names fails the redirect with `ErrRedirectTrailers`. A `307` or `308` keeps the method and the body. A body set as a stream (`RawRequest.SetBodyStream`) is read as the request is sent and cannot be sent a second time, so a `307` or `308` for such a request fails the chain with `fasthttp.ErrRedirectBodyStream`; set the body in memory, with `SetRawBody` for one, where the server may answer that way.
+- When the target is on another host, the `Authorization`, `Proxy-Authorization`, `Proxy-Authenticate`, `WWW-Authenticate`, `Cookie` and `Cookie2` headers are dropped. They are removed whatever case they are stored under, from the trailer section as well. The names set with [SetRedirectSensitiveHeaders](#setredirectsensitiveheaders) on the request or the client are dropped with them. The same host on any port, and its subdomains, keep them.
+- With a [cookie jar](./examples.md#cookie-jar), the `Set-Cookie` of each redirect is stored for the hop that sent it, and the hops after it carry the cookies it set where the jar sends them, a hop to another host included, and no longer carry one it expired. A cookie set with `SetCookie` or a `Cookie` header is kept on every hop that still carries it. The cookies the request started with are otherwise carried, or dropped, as above. A chain follows at most 256 cookie names this way, and a hop carries at most 64 cookies of the jar, as the first request does; see the [cookie jar](./examples.md#cookie-jar) for what happens past either limit.
 - A redirect from `https` to `http` fails with `ErrRedirectDowngrade`. Leave the limit at `0` to take such a hop yourself.
-- A redirect without a `Location` fails with `fasthttp.ErrMissingLocation`. A `Location` that cannot be parsed or names a `scheme://` other than `http` or `https` fails with `fasthttp.ErrorInvalidURI` without being requested, as does a request URL that cannot be parsed. A chain longer than the limit fails with `fasthttp.ErrTooManyRedirects`.
-- With a [retry configuration](./rest.md#setretryconfig), a chain that fails, on one of the errors above or on a hop that cannot be sent, is retried from the request as it was sent: the original URL, method, body and headers. A request with a streamed body cannot be copied, so its retry starts from the hop the failed attempt reached. A chain that succeeds is not repeated.
+- A redirect without a `Location` fails with `fasthttp.ErrMissingLocation`. A `Location` that cannot be parsed or names a `scheme://` other than `http` or `https` fails with `fasthttp.ErrorInvalidURI` without being requested, as does a request URL that cannot be parsed. A `Location` with another scheme and no authority, such as `mailto:user@example.com` or an app callback like `com.example.app:/callback`, has nothing to fetch: it is not followed, and the redirect response is returned as-is, as in fasthttp's `DoRedirects`. A chain longer than the limit fails with `fasthttp.ErrTooManyRedirects`.
+- A client that sends the path as built, see [SetDisablePathNormalizing](./rest.md#setdisablepathnormalizing), resolves a `Location` against the URL as sent and decodes nothing ([RFC 3986, Section 5.2](https://www.rfc-editor.org/rfc/rfc3986#section-5.2)): a `Location` that repeats `/files/..%2F..%2Fadmin` is requested as that one segment, not as `/admin`. Spaces and non-ASCII bytes in its path are escaped. A client that normalizes paths, the default, normalizes the target.
+- The query of a `Location` is requested as it was written, except for what a request line cannot hold ([RFC 9112, Section 3.2](https://www.rfc-editor.org/rfc/rfc9112#section-3.2)): a space, a non-ASCII byte and each of ``"<>\^`{|}`` is percent-encoded, so `Location: /search?q=hello world` is requested as `/search?q=hello%20world`. The escapes and the reserved characters it has, a `+` included, are sent as they are, and so is a `%` that starts no escape. This holds whether or not the client normalizes paths.
+- With a [retry configuration](./rest.md#setretryconfig), a chain that fails, on one of the errors above or on a hop that cannot be sent, is retried from the request as it was sent: the original URL, method, body and headers. A request with a streamed body cannot be copied, so its retry starts from the hop the failed attempt reached, and only if the request can still be sent as it was: once an attempt has read the stream, it is retried when a `301`, `302` or `303` has since made it a request without a body, and the call ends with the error of that attempt otherwise. A chain that succeeds is not repeated.
 
 ### Control characters in redirect targets
 
-The client rejects a `Location` containing any C0 control byte (`0x00`–`0x1F`, including tab, CR and LF) or DEL (`0x7F`) with `fasthttp.ErrorInvalidURI`, before sending the next request. It does not strip those bytes and follow a changed target. Percent-encoded bytes are not decoded by this check.
+The client rejects a `Location` containing any C0 control byte (`0x00` to `0x1F`, including tab, CR and LF) or DEL (`0x7F`) with `fasthttp.ErrorInvalidURI`, before sending the next request. It does not strip those bytes and follow a changed target. Percent-encoded bytes are not decoded by this check.
 
 This differs from the server's [`Redirect().Back()`](../api/redirect.md#back), which normalizes the referer as a browser would before checking its origin and emitting that normalized value. The client consumes an upstream response and rejects an invalid target; `Back` must check the same target that the browser will use. These policies apply at different trust boundaries and are not interchangeable.
 
@@ -1505,7 +1508,7 @@ func ReleaseFile(f *File)
 - **SetFileName** sets the file name that is sent in the multipart form.
 - **SetFileFieldName** sets the name of the form field that carries the file.
 - **SetFilePath** sets the path the file is read from.
-- **SetFileReader** sets the `io.ReadCloser` the file is read from. It is closed automatically when the request body is built.
+- **SetFileReader** sets the `io.ReadCloser` the file is read from. It is closed automatically when the request body is built, or when the file is released without that having happened (for example because the request failed earlier).
 
 ```go title="Signature"
 type SetFileFunc func(f *File)
@@ -1564,7 +1567,7 @@ func (f *File) SetPath(p string)
 
 ### SetReader
 
-**SetReader** sets the file's `io.ReadCloser`. The reader is closed automatically when the request body is parsed.
+**SetReader** sets the file's `io.ReadCloser`. The reader is closed automatically when the request body is built, so it serves one send, or when the file is reset, released or given another reader without that having happened.
 
 ```go title="Signature"
 func (f *File) SetReader(r io.ReadCloser)
@@ -1572,7 +1575,7 @@ func (f *File) SetReader(r io.ReadCloser)
 
 ### Reset
 
-**Reset** clears the file's fields.
+**Reset** clears the file's fields. A reader that has not been closed yet is closed first.
 
 ```go title="Signature"
 func (f *File) Reset()
@@ -1582,7 +1585,7 @@ func (f *File) Reset()
 
 **SetValWithStruct** fills a `WithStruct` from the fields of a struct. The struct setters of the request and the client, such as `SetParamsWithStruct`, use it with the struct tags `param`, `cookie`, `path` and `form`. Call it yourself to fill a collection of your own that implements `WithStruct`.
 
-`v` must be a struct or a non-nil pointer to a struct. `nil` panics, and so does a nil pointer to a struct that has exported fields. Any other value is ignored, including a nil map, a nil slice, a nil pointer to a type that is not a struct, and a pointer to a pointer. Each exported field is added under the name in its `tagName` struct tag, or under the field name when the tag is missing or empty. Fields of type string, integer, float, complex or bool are written as text, and a slice or array of those adds one value per element under the same name. Fields of other types, such as nested structs, maps and pointers, are skipped. A name that is already present is deleted first, even when the field itself is skipped, so the struct's values replace the earlier ones. A cookie or path parameter holds one value per name, so for a slice only the last element remains.
+`v` must be a struct or a non-nil pointer to a struct. `nil` panics, and so does a nil pointer to a struct that has exported fields. Any other value is ignored, including a nil map, a nil slice, a nil pointer to a type that is not a struct, and a pointer to a pointer. Each exported field is added under the name in its `tagName` struct tag, or under the field name when the tag is missing or empty. A field tagged `-` is not added, and a value already stored under `-` is left alone. Fields of type string, integer, float, complex or bool are written as text, and a slice or array of those adds one value per element under the same name. Fields of other types, such as nested structs, maps and pointers, are skipped. A name that is already present is deleted first, even when the field itself is skipped, so the struct's values replace the earlier ones. A cookie or path parameter holds one value per name, so for a slice only the last element remains.
 
 ```go title="Signature"
 type WithStruct interface {
