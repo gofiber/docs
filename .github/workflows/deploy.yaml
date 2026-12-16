@@ -102,7 +102,7 @@ jobs:
           publish_branch: gh-pages
           cname: ${{ matrix.target.cname }}
           force_orphan: true
-      - uses: sarisia/actions-status-discord@b80126106271d3a17647371ded5879bdd5b73a7f # v1
+      - uses: sarisia/actions-status-discord@485f8b89deae0f74947707ce06b866d96b11cbe9 # v1
         if: ${{ failure() || (success() && steps.last_status.outputs.last_status == 'failure') }}
         with:
           title: "deploy"
@@ -126,7 +126,7 @@ jobs:
       - name: Deploy to docs.gofiber.io
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-      - uses: sarisia/actions-status-discord@b80126106271d3a17647371ded5879bdd5b73a7f # v1
+      - uses: sarisia/actions-status-discord@485f8b89deae0f74947707ce06b866d96b11cbe9 # v1
         if: ${{ failure() }}
         with:
           title: "deploy"
