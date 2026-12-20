@@ -92,7 +92,10 @@ deprecation: Sunset must not be earlier than Deprecation
 The middleware accepts a relative reference, which the client resolves against
 the request URL, so `/docs/v2-migration` here means a page on the same host.
 `SunsetLink` would add a second link with `rel="sunset"` for a sunset policy;
-I left it out.
+I left it out. The guide has to cover more than the new URL: `/v1/plans`
+returns a bare array, `/v2/plans` an object with a `plans` field, so a client
+that only swaps the URL fails to decode the answer. The example's guide page
+says both.
 
 ## Exposing the Headers to a Browser
 
@@ -132,8 +135,8 @@ response hook. The Fiber client runs
 function covers every call:
 
 ```go
-// warnOnDeprecation logs each deprecation notice once per process, with the
-// first endpoint that sent it.
+// warnOnDeprecation logs each deprecation notice once per API origin, with
+// the first endpoint that sent it.
 func warnOnDeprecation(logger *slog.Logger) client.ResponseHook {
     var seen sync.Map
     return func(
@@ -143,15 +146,19 @@ func warnOnDeprecation(logger *slog.Logger) client.ResponseHook {
         if dep == "" {
             return nil
         }
+        // The URI the client sent, after the base URL was applied.
+        uri := req.RawRequest.URI()
+        origin := string(uri.Scheme()) + "://" + string(uri.Host())
         sunsetHeader := resp.Header(fiber.HeaderSunset)
         link := resp.Header(fiber.HeaderLink)
-        notice := dep + "|" + sunsetHeader + "|" + link
+        notice := origin + "|" + dep + "|" + sunsetHeader + "|" + link
         if _, loaded := seen.LoadOrStore(notice, struct{}{}); loaded {
             return nil
         }
 
-        attrs := []any{"endpoint", req.Method() + " " + req.URL(),
-            "status", resp.StatusCode()}
+        // Path only: a query string can carry a token.
+        endpoint := req.Method() + " " + origin + string(uri.Path())
+        attrs := []any{"endpoint", endpoint, "status", resp.StatusCode()}
         unix := strings.TrimPrefix(dep, "@")
         if sec, err := strconv.ParseInt(unix, 10, 64); err == nil {
             attrs = append(attrs, "deprecated", time.Unix(sec, 0).UTC())
@@ -171,10 +178,16 @@ func warnOnDeprecation(logger *slog.Logger) client.ResponseHook {
 
 My first version keyed `seen` by the request path. That logs once per path,
 and a deprecated `/v1/plans/{id}` has a path per ID, so the map grows with
-every ID the service ever fetches. The key is now the notice itself: the three
-header values. A whole deprecated group sends one notice, so it gets one
-warning, and the map holds one entry per schedule. The warning names the first
-endpoint that sent the notice, which is enough to find the calling code.
+every ID the service ever fetches. The key is now the notice itself, the three
+header values, together with the origin the request went to. A whole
+deprecated group sends one notice, so it gets one warning, and the map holds
+one entry per schedule and API. Two services that announce the same dates with
+the same relative link still get a warning each.
+
+The origin and path come from `req.RawRequest.URI()`, the URI the client
+actually sent after applying its base URL. `req.URL()` would return the string
+passed to `Get`, with no host and with any query string a caller wrote into
+it. The warning logs the path only, because a query can carry a token.
 
 The hook goes onto the client next to the base URL:
 
@@ -188,9 +201,9 @@ Three calls to `/v1/plans` gave one warning and three normal log lines:
 
 ```text
 $ go run . -client
-level=WARN msg="API endpoint is deprecated" endpoint="GET /v1/plans"
-  status=200 deprecated=2026-12-01T00:00:00.000Z
-  sunset=2027-06-30T23:59:59.000Z days_left=192
+level=WARN msg="API endpoint is deprecated"
+  endpoint="GET http://127.0.0.1:3000/v1/plans" status=200
+  deprecated=2026-12-01T00:00:00.000Z sunset=2027-06-30T23:59:59.000Z days_left=192
   link="</docs/v2-migration>; rel=\"deprecation\""
 level=INFO msg="fetched plans" status=200 bytes=66
 level=INFO msg="fetched plans" status=200 bytes=66
@@ -314,7 +327,7 @@ clock in `goneAfter`.
 
 <!-- markdownlint-disable MD033 -->
 <details>
-<summary>main.go (155 lines)</summary>
+<summary>main.go (160 lines)</summary>
 
 ```go
 package main
@@ -375,7 +388,8 @@ func newApp(now func() time.Time) *fiber.App {
     }))
 
     app.Get(migrationGuide, func(c fiber.Ctx) error {
-        return c.SendString("Replace /v1/plans with /v2/plans.\n")
+        return c.SendString("Replace /v1/plans with /v2/plans. " +
+            "The list moves from the top-level array into the plans field.\n")
     })
 
     v1 := app.Group("/v1", deprecation.New(deprecation.Config{
@@ -396,8 +410,8 @@ func newApp(now func() time.Time) *fiber.App {
     return app
 }
 
-// warnOnDeprecation logs each deprecation notice once per process, with the
-// first endpoint that sent it.
+// warnOnDeprecation logs each deprecation notice once per API origin, with
+// the first endpoint that sent it.
 func warnOnDeprecation(logger *slog.Logger) client.ResponseHook {
     var seen sync.Map
     return func(
@@ -407,15 +421,19 @@ func warnOnDeprecation(logger *slog.Logger) client.ResponseHook {
         if dep == "" {
             return nil
         }
+        // The URI the client sent, after the base URL was applied.
+        uri := req.RawRequest.URI()
+        origin := string(uri.Scheme()) + "://" + string(uri.Host())
         sunsetHeader := resp.Header(fiber.HeaderSunset)
         link := resp.Header(fiber.HeaderLink)
-        notice := dep + "|" + sunsetHeader + "|" + link
+        notice := origin + "|" + dep + "|" + sunsetHeader + "|" + link
         if _, loaded := seen.LoadOrStore(notice, struct{}{}); loaded {
             return nil
         }
 
-        attrs := []any{"endpoint", req.Method() + " " + req.URL(),
-            "status", resp.StatusCode()}
+        // Path only: a query string can carry a token.
+        endpoint := req.Method() + " " + origin + string(uri.Path())
+        attrs := []any{"endpoint", endpoint, "status", resp.StatusCode()}
         unix := strings.TrimPrefix(dep, "@")
         if sec, err := strconv.ParseInt(unix, 10, 64); err == nil {
             attrs = append(attrs, "deprecated", time.Unix(sec, 0).UTC())
