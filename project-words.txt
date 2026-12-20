@@ -58,3 +58,4 @@ miniredis
 redislock
 redisstore
 renewerner
+anqorithm
