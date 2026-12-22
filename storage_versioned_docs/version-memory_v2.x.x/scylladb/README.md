@@ -23,6 +23,7 @@ A ScyllaDb storage engine for [Fiber](https://github.com/gofiber/fiber) using [g
 
 ```go
 func New(config ...Config) Storage
+func NewFromConnection(session *gocql.Session, config ...Config) *Storage
 func (s *Storage) GetWithContext(ctx context.Context, key string) ([]byte, error)
 func (s *Storage) Get(key string) ([]byte, error)
 func (s *Storage) SetWithContext(ctx context.Context, key string, val []byte, exp time.Duration) error
@@ -34,6 +35,8 @@ func (s *Storage) Reset() error
 func (s *Storage) Close() error
 func (s *Storage) Conn() *gocql.Session
 ```
+
+**Note:** Keys are stored in a `text` partition key, which holds valid UTF-8 of at most 65535 bytes. ScyllaDB cannot store any other key, so `Get` and `Delete` treat such a key as missing and `Set` returns `ErrInvalidKey`. Hash keys that may carry arbitrary bytes, such as ones built from untrusted input, before passing them in.
 
 ### Installation
 
@@ -117,14 +120,15 @@ store := scylladb.New(scylladb.Config{
 ```go
 type Config struct {
     // Session is provided by the user to use an existing ScyllaDb session
-    // Session Will override Keyspace and all other authentication values if used
+    // Session overrides the connection and authentication values if used.
+    // Its keyspace is used unless Keyspace is set
     //
     // Optional. Default is nil
     Session *gocql.Session
 
     // Keyspace name
     //
-    // Optional. Default is "fiber"
+    // Optional. Default is the keyspace of Session if it has one, otherwise "fiber"
     Keyspace string
 
     // Hosts are an array of network addresses for establishing initial connections
@@ -153,9 +157,9 @@ type Config struct {
     // Optional. Default is "fiber_storage"
     Table string
 
-    // Level of the consistency
+    // Level of the consistency, also for the statements sent on Session
     //
-    // Optional. Default is "LOCAL_ONE"
+    // Optional. Default is the level Session was opened with if it is set, "LOCAL_ONE" otherwise
     Consistency string
 
     // SslOpts configures TLS use.
@@ -190,5 +194,37 @@ var ConfigDefault = Config{
 	SslOpts:                  nil,
 	Reset:                    false,
 	DisableInitialHostLookup: false,
+}
+```
+
+### Using an Existing ScyllaDB Session
+If your application already holds a `*gocql.Session`, you can build the storage on it instead of creating a second one. This is the same as setting `Config.Session`.
+
+Without `Config.Keyspace` the storage uses the keyspace the session is bound to (`cluster.Keyspace`), and `fiber` only when the session has none. Earlier versions used `fiber` regardless of the session: set `Keyspace: "fiber"` to keep reading entries stored by them. The storage does not quote the keyspace and table names, so `New` panics for one with upper-case letters; a session bound to such a keyspace needs `Keyspace` set to a lower-case one.
+
+`Config.Consistency` applies to the reads and writes the storage sends on the session (`Get`, `Set`, `Delete` and `Reset`), whatever level the session was opened with. Without it they run at the session's own level. Earlier versions ignored `Consistency` here: remove it to keep the session's level.
+
+The session stays yours to close: `Close` on a storage built this way leaves it open, so the rest of your application keeps working. The storage itself is closed: any operation on it afterwards returns `ErrClosed`.
+
+```go
+import (
+    "github.com/gocql/gocql"
+    "github.com/gofiber/storage/scylladb"
+)
+
+func main() {
+    cluster := gocql.NewCluster("localhost:9042")
+
+    session, err := cluster.CreateSession()
+    if err != nil {
+        panic(err)
+    }
+    defer session.Close()
+
+    store := scylladb.NewFromConnection(session, scylladb.Config{
+        Keyspace: "fiber",
+        Table:    "fiber_storage",
+    })
+    defer store.Close()
 }
 ```

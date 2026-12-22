@@ -22,7 +22,8 @@ A Redis storage driver using [go-redis/redis](https://github.com/go-redis/redis)
 ```go
 func New(config ...Config) Storage
 func NewWithContext(ctx context.Context, config ...Config) *Storage
-func NewFromConnection(conn redis.UniversalClient) *Storage
+func NewFromConnection(conn redis.UniversalClient, config ...Config) *Storage
+func NewFromConnectionWithContext(ctx context.Context, conn redis.UniversalClient, config ...Config) *Storage
 func (s *Storage) Get(key string) ([]byte, error)
 func (s *Storage) GetWithContext(ctx context.Context, key string) ([]byte, error)
 func (s *Storage) Set(key string, val []byte, exp time.Duration) error
@@ -31,10 +32,17 @@ func (s *Storage) Delete(key string) error
 func (s *Storage) DeleteWithContext(ctx context.Context, key string) error
 func (s *Storage) Reset() error
 func (s *Storage) ResetWithContext(ctx context.Context) error
+func (s *Storage) IncrementWithContext(ctx context.Context, key string, delta int64, exp time.Duration) (int64, time.Duration, error)
 func (s *Storage) Close() error
 func (s *Storage) Conn() redis.UniversalClient
 func (s *Storage) Keys() ([][]byte, error)
 ```
+
+**Note:** An expiration at or below zero means no expiration, and clears any expiration the key already had. In particular a negative one is not passed through to go-redis, which would read it as its `KeepTTL` sentinel.
+
+**Note:** With a cluster client (`IsClusterMode`, or two or more `Addrs` without `MasterName`), a `Database` other than 0 is selected on every connection, and `New` panics if the servers refuse it, as Redis Cluster does (with `SkipConnectionCheck` the operations return the refusal instead). Earlier versions ignored it and stored the entries in database 0: set `Database` back to 0 to keep reading them.
+
+**Note:** A credit, an `IncrementWithContext` with a `delta` below 0, is not idempotent. go-redis retries a command whose reply is lost (`MaxRetries`, 3 by default), so such a credit can run again and give back more than one hit.
 
 ### Installation
 
@@ -140,7 +148,8 @@ type Config struct {
 	// Optional. Default is ""
 	Password string
 
-	// Database to be selected after connecting to the server.
+	// Database to be selected after connecting to the server. A Redis Cluster
+	// only has database 0 and refuses any other.
 	//
 	// Optional. Default is 0
 	Database int
@@ -196,6 +205,13 @@ type Config struct {
 	//
 	// Optional. Default is false
 	IsClusterMode bool
+
+	// SkipConnectionCheck disables the PING New sends, so New makes no network
+	// call and never panics on an unreachable server; errors surface on first
+	// use. Reset is skipped too, being a network call.
+	//
+	// Optional. Default is false
+	SkipConnectionCheck bool
 }
 ```
 
@@ -217,11 +233,16 @@ var ConfigDefault = Config{
 	SentinelUsername:      "",
 	SentinelPassword:      "",
 	IsClusterMode:         false,
+	SkipConnectionCheck:   false,
 }
 ```
 
 ### Using an Existing Redis Connection
-If you already have a Redis client configured in your application, you can create a Storage instance directly from that client. This is useful when you want to share an existing connection throughout your application instead of creating a new one.
+If you already have a Redis client configured in your application, you can create a Storage instance directly from that client. This is useful when you want to share an existing connection throughout your application instead of creating a new one. Only `Reset` is read from the optional config; the connection settings come from the client. `NewFromConnectionWithContext` uses the given context for the optional reset.
+
+The client stays yours to close: `Close` on a storage built this way leaves the client open, so the rest of your application keeps working. The storage itself is closed, and any operation on it afterwards returns `ErrClosed`.
+
+> **Warning:** `Reset` runs `FLUSHDB` on every node the client reaches, deleting every key in those databases, not just this storage's entries.
 
 ```go
 import (

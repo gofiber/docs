@@ -22,6 +22,8 @@ A fast Valkey Storage that does auto pipelining and supports client side caching
 ```go
 func New(config ...Config) Storage
 func NewWithContext(ctx context.Context, config ...Config) *Storage
+func NewFromConnection(conn valkey.Client, config ...Config) *Storage
+func NewFromConnectionWithContext(ctx context.Context, conn valkey.Client, config ...Config) *Storage
 func (s *Storage) Get(key string) ([]byte, error)
 func (s *Storage) GetWithContext(ctx context.Context, key string) ([]byte, error)
 func (s *Storage) Set(key string, val []byte, exp time.Duration) error
@@ -30,9 +32,14 @@ func (s *Storage) Delete(key string) error
 func (s *Storage) DeleteWithContext(ctx context.Context, key string) error
 func (s *Storage) Reset() error
 func (s *Storage) ResetWithContext(ctx context.Context) error
+func (s *Storage) IncrementWithContext(ctx context.Context, key string, delta int64, exp time.Duration) (int64, time.Duration, error)
 func (s *Storage) Close() error
 func (s *Storage) Conn() valkey.Client
 ```
+
+**Note:** `AlwaysPipelining` defaults to true and this config reads a zero value as "not set", so setting it to false has no effect. Use `DisableAlwaysPipelining: true` to turn it off, the same way `DisableRetry` and `DisableCache` work.
+
+**Note:** `IncrementWithContext` sends its script once and never retries it, whatever `DisableRetry` says. If the reply is lost, for example when the connection drops after the server ran the script, the call returns an error and the increment may or may not have been applied, but never more than once: a lost reply never gives back or counts more than one hit. The one exception is a client passed to `NewFromConnection` or `NewFromConnectionWithContext` with `ConnLifetime` set: if its connection expires while a reply is outstanding and the server does not answer within about a second, the client sends the script again, so it can run more than once. The script calls `PTTL`, `GET`, `SET` and `INCRBY`, so an ACL user needs `EVAL` and those commands.
 
 ### Installation
 
@@ -188,14 +195,23 @@ type Config struct {
 	// Optional. The default is true
 	AlwaysPipelining bool
 
+	// DisableAlwaysPipelining turns AlwaysPipelining off. That field defaults to
+	// true and a zero value reads as "not set", so setting it false does nothing;
+	// this is the way to disable it, matching DisableRetry and DisableCache.
+	//
+	// Optional. Default is false
+	DisableAlwaysPipelining bool
+
 	// Reset clears any existing keys in existing Collection
 	//
 	// Optional. Default is false
 	Reset bool
 
-	// CacheTTL TTL
+	// CacheTTL, when positive, serves Get from the client-side cache for up to this long. A cached Get can
+	// briefly return a value the storage's own write just replaced or deleted, and the server keeps a record of every
+	// key read this way, so leave it off for sessions, limiters and keys taken from requests.
 	//
-	// Optional. Default is time.Minute
+	// Optional. Default is 0 (Get always reads from the server)
 	CacheTTL time.Duration
 }
 ```
@@ -204,22 +220,50 @@ type Config struct {
 
 ```go
 var ConfigDefault = Config{
-	Username:            "",
-	Password:            "",
-	ClientName:          "",
-	SelectDB:            0,
-	InitAddress:         []string{"127.0.0.1:6379"},
-	TLSConfig:           nil,
-	CacheSizeEachConn:   valkey.DefaultCacheBytes,
-	RingScaleEachConn:   valkey.DefaultRingScale,
-	ReadBufferEachConn:  valkey.DefaultReadBuffer,
-	WriteBufferEachConn: valkey.DefaultWriteBuffer,
-	BlockingPoolSize:    valkey.DefaultPoolSize,
-	PipelineMultiplex:   2,
-	DisableRetry:        false,
-	DisableCache:        false,
-	AlwaysPipelining:    true,
-	Reset:               false,
-	CacheTTL:            time.Minute,
+	Username:                "",
+	Password:                "",
+	ClientName:              "",
+	SelectDB:                0,
+	InitAddress:             []string{"127.0.0.1:6379"},
+	TLSConfig:               nil,
+	CacheSizeEachConn:       valkey.DefaultCacheBytes,
+	RingScaleEachConn:       valkey.DefaultRingScale,
+	ReadBufferEachConn:      valkey.DefaultReadBuffer,
+	WriteBufferEachConn:     valkey.DefaultWriteBuffer,
+	BlockingPoolSize:        valkey.DefaultPoolSize,
+	PipelineMultiplex:       2,
+	DisableRetry:            false,
+	DisableCache:            false,
+	AlwaysPipelining:        true,
+	DisableAlwaysPipelining: false,
+	Reset:                   false,
+	CacheTTL:                0,
+}
+```
+
+### Using an Existing Valkey Connection
+If your application already holds a `valkey.Client`, you can build the storage on it instead of creating a second one. Only `CacheTTL` and `Reset` are read from the config; the connection settings come from the client, and nothing touches the network unless `Reset` is set.
+
+The client stays yours to close: `Close` on a storage built this way leaves it open, so the rest of your application keeps working. The storage itself is closed, and any operation on it afterwards returns `ErrClosed`.
+
+> **Warning:** `Reset` — the config option and the method — issues `FLUSHDB` on the client's database, deleting every key in it, not just this storage's entries.
+
+```go
+import (
+    "github.com/gofiber/storage/valkey"
+    valkeylib "github.com/valkey-io/valkey-go"
+)
+
+func main() {
+    client, err := valkeylib.NewClient(valkeylib.ClientOption{
+        InitAddress: []string{"127.0.0.1:6379"},
+    })
+    if err != nil {
+        panic(err)
+    }
+    defer client.Close()
+
+    store := valkey.NewFromConnection(client)
+    defer store.Close()
 }
 ```

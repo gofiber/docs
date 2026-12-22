@@ -20,6 +20,8 @@ A ArangoDB storage driver using `arangodb/go-driver` and [arangodb/go-driver](ht
 ```go
 func New(config ...Config) Storage
 func NewWithContext(ctx context.Context, config ...Config) *Storage
+func NewFromConnection(client driver.Client, config ...Config) *Storage
+func NewFromConnectionWithContext(ctx context.Context, client driver.Client, config ...Config) *Storage
 func (s *Storage) GetWithContext(ctx context.Context, key string) ([]byte, error)
 func (s *Storage) Get(key string) ([]byte, error)
 func (s *Storage) SetWithContext(ctx context.Context, key string, val []byte, exp time.Duration) error
@@ -31,6 +33,10 @@ func (s *Storage) Reset() error
 func (s *Storage) Close() error
 func (s *Storage) Conn() driver.Client
 ```
+**Note:** Expirations are stored with a one-second granularity and rounded up, so an entry is never dropped before its expiration but may outlive it by up to a second.
+
+**Note:** The keys `.` and `..` cannot be addressed through the driver's document API, so `Get` and `Delete` treat them as missing and `Set` returns `ErrInvalidKey`. An entry stored under one of them by an earlier version is removed only by its expiration or by `Reset`.
+
 ### Installation
 ArangoDB is tested on the 2 last (1.14/1.15) [Go versions](https://golang.org/dl/) with support for modules. So make sure to initialize one first if you didn't do that yet:
 ```bash
@@ -117,5 +123,41 @@ var ConfigDefault = Config{
 	Collection: "fiber_storage",
 	Reset:      false,
 	GCInterval: 10 * time.Second,
+}
+```
+
+### Using an Existing ArangoDB Connection
+If your application already holds a `driver.Client`, you can build the storage on it instead of creating a second one. Only the `Database`, `Collection`, `Reset` and `GCInterval` options are read; the endpoint and credentials come from the client, and connection fields left over in the config (`Host`, `Port`, `Username`, `Password`) are ignored.
+
+`Close` on a storage built this way stops the garbage collector; ArangoDB's driver has no connection to close, so the client keeps working.
+
+```go
+import (
+    "github.com/arangodb/go-driver"
+    "github.com/arangodb/go-driver/http"
+    "github.com/gofiber/storage/arangodb/v2"
+)
+
+func main() {
+    conn, err := http.NewConnection(http.ConnectionConfig{
+        Endpoints: []string{"http://127.0.0.1:8529"},
+    })
+    if err != nil {
+        panic(err)
+    }
+
+    client, err := driver.NewClient(driver.ClientConfig{
+        Connection:     conn,
+        Authentication: driver.BasicAuthentication("root", "password"),
+    })
+    if err != nil {
+        panic(err)
+    }
+
+    store := arangodb.NewFromConnection(client, arangodb.Config{
+        Database:   "fiber",
+        Collection: "fiber_storage",
+    })
+    defer store.Close()
 }
 ```

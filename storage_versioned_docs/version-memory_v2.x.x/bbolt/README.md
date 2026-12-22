@@ -19,6 +19,7 @@ A Bbolt storage driver using [etcd-io/bbolt](https://github.com/etcd-io/bbolt). 
 ### Signatures
 ```go
 func New(config ...Config) Storage
+func NewFromConnection(conn *bbolt.DB, config ...Config) *Storage
 func (s *Storage) Get(key string) ([]byte, error)
 func (s *Storage) GetWithContext(ctx context.Context, key string) ([]byte, error)
 func (s *Storage) Set(key string, val []byte, exp time.Duration) error
@@ -31,7 +32,17 @@ func (s *Storage) Close() error
 func (s *Storage) Conn() *bbolt.DB
 ```
 
-**Note:** The context methods are dummy methods and don't have any functionality, as Bbolt does not support context cancellation in its client library. They are provided for compliance with the Fiber storage interface.
+**Note:** With `ReadOnly` set, `Set`, `Delete` and `Reset` return `ErrReadOnly`, which callers can match with `errors.Is`.
+
+**Note:** `ReadOnly` opens the database without creating the bucket, so the bucket must already exist; `New` panics if it does not. `Reset` writes, so combining it with `ReadOnly` is rejected rather than silently ignored.
+
+**Note:** If the configured bucket is dropped outside this driver, every method returns `ErrBucketNotFound`, which callers can match with `errors.Is`.
+
+**Note:** Bbolt has no notion of key expiration, so the `exp` argument of `Set` is ignored and stored entries live until they are deleted or the storage is reset.
+
+**Note:** `New` opens the database with bbolt's `NoFreelistSync` option and the hashmap free list, so that the cost of a write does not grow with the space deleted entries left behind in the file. bbolt rebuilds the free list by scanning the file when `New` opens it for writing, which takes longer the more entries it holds, and scans it again under the write lock whenever a commit fails (a full disk, for instance). No migration is needed: a file written by an earlier version opens as it is, and a file written by this one opens with bbolt's default options too.
+
+**Note:** Bbolt has no native context support, so the context methods run the operation to completion. They do honour a context that is already cancelled or past its deadline, returning the context error without touching the storage.
 
 ### Installation
 Bbolt is tested on the 2 last [Go versions](https://golang.org/dl/) with support for modules. So make sure to initialize one first if you didn't do that yet:
@@ -103,5 +114,35 @@ var ConfigDefault = Config{
 	Timeout:  60 * time.Second,
 	ReadOnly: false,
 	Reset:    false,
+}
+```
+
+### Using an Existing Bbolt Database
+bbolt takes an exclusive lock on its file, so an application that already keeps a `*bbolt.DB` open cannot have the storage open the same file again. Pass the open database instead. Only the `Bucket`, `Reset` and `ReadOnly` options are read: a database opened with `bbolt.Options{ReadOnly: true}` makes the storage read-only on its own, so it needs no extra config, and setting `ReadOnly` yourself makes the storage read-only over a writable handle too.
+
+Open the database with `NoFreelistSync: true` and `FreelistType: bbolt.FreelistMapType`, as `New` does. With the default `bbolt.Options` every `Set` and `Delete` writes the list of all free pages to the file, and that list grows by 8 bytes for each page deleted entries leave behind: 2 MB per write once 1 GB of entries has been deleted.
+
+The database stays yours to close: `Close` on a storage built this way leaves it open, so the rest of your application keeps working. The storage itself is closed: any operation on it afterwards returns `ErrClosed`.
+
+```go
+import (
+    bboltstorage "github.com/gofiber/storage/bbolt/v2"
+    "go.etcd.io/bbolt"
+)
+
+func main() {
+    conn, err := bbolt.Open("fiber.db", 0o666, &bbolt.Options{
+        NoFreelistSync: true,
+        FreelistType:   bbolt.FreelistMapType,
+    })
+    if err != nil {
+        panic(err)
+    }
+    defer conn.Close()
+
+    store := bboltstorage.NewFromConnection(conn, bboltstorage.Config{
+        Bucket: "fiber_storage",
+    })
+    defer store.Close()
 }
 ```

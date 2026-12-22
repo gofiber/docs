@@ -22,6 +22,8 @@ A Minio storage driver using [minio/minio-go](https://github.com/minio/minio-go)
 ```go
 func New(config ...Config) *Storage
 func NewWithContext(ctx context.Context, config ...Config) *Storage
+func NewFromConnection(client *minio.Client, config ...Config) *Storage
+func NewFromConnectionWithContext(ctx context.Context, client *minio.Client, config ...Config) *Storage
 func (s *Storage) Get(key string) ([]byte, error)
 func (s *Storage) GetWithContext(ctx context.Context, key string) ([]byte, error)
 func (s *Storage) Set(key string, val []byte, exp time.Duration) error
@@ -38,6 +40,11 @@ func (s *Storage) CreateBucketWithContext(ctx context.Context) error
 func (s *Storage) RemoveBucket() error
 func (s *Storage) Conn() *minio.Client
 ```
+
+**Note:** MinIO has no per-object time to live, so `Set` stores the expiration as the object's user metadata `exp` (a Unix timestamp, rounded up to the second) and `Get` returns `nil, nil` for an object past it. Expired objects are not deleted. A bucket lifecycle rule can reclaim them, but it only knows the object age: pick an age above your longest expiration, and note that it also removes entries stored without one. Objects written by earlier versions carry no expiration and never expire; to drop them, clear the bucket (for example with `Reset`) once every instance runs this version. An `exp` entry in the configured `PutObjectOptions.UserMetadata` is ignored.
+
+**Note:** Keys are used as object names unchanged. A key MinIO does not accept as an object name (for example longer than 1024 bytes, with a `/`-separated segment longer than 255 bytes, not valid UTF-8, or with `.` or `..` segments or a `//` after the start) makes `Get`, `Set` and `Delete` return an error, so hash keys built from untrusted input. Leading slashes are dropped, so `/a`, `//a` and `a` share one object.
+
 ### Installation
 Install the Minio implementation:
 ```bash
@@ -105,7 +112,7 @@ type Config struct {
     // Need to be defined
     Credentials Credentials
     
-    // GetObjectOptions Options for GET requests specifying additional options like encryption, If-Match
+    // GetObjectOptions Options for GET requests specifying additional options like encryption, If-Match; Get ignores ParallelWorkers and RDMABuffer
     GetObjectOptions minio.GetObjectOptions
     
     // PutObjectOptions
@@ -141,5 +148,32 @@ var ConfigDefault = Config{
 type Credentials struct {
     AccessKeyID     string
     SecretAccessKey string
+}
+```
+
+### Using an Existing Minio Connection
+If your application already holds a `*minio.Client`, you can build the storage on it instead of creating a second one. Only the `Bucket`, `Region`, `Reset` and object options are read; the endpoint and credentials come from the client.
+
+The client stays yours to manage: `Close` on a storage built this way is a no-op, so the rest of your application keeps working.
+
+```go
+import (
+    storage "github.com/gofiber/storage/minio"
+    "github.com/minio/minio-go/v7"
+    "github.com/minio/minio-go/v7/pkg/credentials"
+)
+
+func main() {
+    client, err := minio.New("localhost:9000", &minio.Options{
+        Creds: credentials.NewStaticV4("minio-user", "minio-password", ""),
+    })
+    if err != nil {
+        panic(err)
+    }
+
+    store := storage.NewFromConnection(client, storage.Config{
+        Bucket: "fiber-bucket",
+    })
+    defer store.Close()
 }
 ```

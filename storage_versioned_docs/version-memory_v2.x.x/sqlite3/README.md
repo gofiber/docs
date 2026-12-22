@@ -19,6 +19,7 @@ A SQLite3 storage driver using [mattn/go-sqlite3](https://github.com/mattn/go-sq
 ### Signatures
 ```go
 func New(config ...Config) Storage
+func NewFromConnection(db *sql.DB, config ...Config) *Storage
 func (s *Storage) Get(key string) ([]byte, error)
 func (s *Storage) GetWithContext(ctx context.Context, key string) ([]byte, error)
 func (s *Storage) Set(key string, val []byte, exp time.Duration) error
@@ -30,6 +31,12 @@ func (s *Storage) ResetWithContext(ctx context.Context) error
 func (s *Storage) Close() error
 func (s *Storage) Conn() *sql.DB
 ```
+**Note:** Expirations are stored with a one-second granularity and rounded up, so an entry is never dropped before its expiration but may outlive it by up to a second.
+
+**Note:** SQLite allows one writer per database file, so a storage runs its `Set`, `Delete`, `Reset` and garbage collection one at a time, in the order they arrive. Outside WAL mode, a `Get` also waits for the writes queued before it, including one that waits for a lock held elsewhere. A context ends the wait for the turn. The queue covers one storage only: statements sent through `Conn()`, another storage or another process on the same file (Fiber's Prefork, or two storages with different tables on the default database) still contend for SQLite's lock, so use WAL mode there (`?_journal_mode=WAL`), where reads skip the queue; keep `MaxOpenConns` above 1 so they also find a free connection. Connections that share a cache (`cache=shared`) lock tables among themselves in WAL mode too, so there a `Get` goes back to the queue from the first `SQLITE_LOCKED_SHAREDCACHE` on. `New` and `NewFromConnection` read the journal mode once and do not notice a later change.
+
+**Migration:** Earlier versions created the index on the expiration column under the name `e` for every table. SQLite keeps index names per database file, so only the first table created in a file got the index, and the garbage collection of every other table in it read the whole table on each run. `New` and `NewFromConnection` now create `idx_<table>_e` on a table that has no index on `e`, which keeps the stored entries; a table that already owns the old index `e` keeps it and gets no second one. Building the index takes time in proportion to the table and holds the file's write lock, so on a large table run `CREATE INDEX IF NOT EXISTS idx_<table>_e ON <table> (e)` yourself before upgrading. If the index cannot be created, for example on a database opened read-only, `New` panics, as it does when any other part of the table setup fails.
+
 ### Installation
 SQLite3 is tested on the 2 last [Go versions](https://golang.org/dl/) with support for modules. So make sure to initialize one first if you didn't do that yet:
 ```bash
@@ -117,5 +124,32 @@ var ConfigDefault = Config{
 	MaxOpenConns:    100,
 	MaxIdleConns:    100,
 	ConnMaxLifetime: 1 * time.Second,
+}
+```
+
+### Using an Existing SQLite3 Connection
+If your application already holds a `*sql.DB`, you can build the storage on it instead of opening a second handle. The remaining config options (table name, GC interval, reset) still apply.
+
+The handle stays yours to close: `Close` on a storage built this way stops the garbage collector but leaves the database open, so the rest of your application keeps working. The storage itself is closed: any operation on it afterwards returns `ErrClosed`.
+
+```go
+import (
+	"database/sql"
+
+	"github.com/gofiber/storage/sqlite3/v2"
+	_ "github.com/mattn/go-sqlite3"
+)
+
+func main() {
+	db, err := sql.Open("sqlite3", "./fiber.sqlite3")
+	if err != nil {
+		panic(err)
+	}
+	defer db.Close()
+
+	store := sqlite3.NewFromConnection(db, sqlite3.Config{
+		Table: "fiber_storage",
+	})
+	defer store.Close()
 }
 ```

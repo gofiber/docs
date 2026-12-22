@@ -24,6 +24,8 @@ A Postgres storage driver using [jackc/pgx](https://github.com/jackc/pgx).
 ```go
 func New(config ...Config) Storage
 func NewWithContext(ctx context.Context, config ...Config) *Storage
+func NewFromConnection(db *pgxpool.Pool, config ...Config) *Storage
+func NewFromConnectionWithContext(ctx context.Context, db *pgxpool.Pool, config ...Config) *Storage
 func (s *Storage) Get(key string) ([]byte, error)
 func (s *Storage) GetWithContext(ctx context.Context, key string) ([]byte, error)
 func (s *Storage) Set(key string, val []byte, exp time.Duration) error
@@ -35,6 +37,12 @@ func (s *Storage) ResetWithContext(ctx context.Context) error
 func (s *Storage) Close() error
 func (s *Storage) Conn() *pgxpool.Pool
 ```
+
+**Note:** Expirations are stored with a one-second granularity and rounded up, so an entry is never dropped before its expiration but may outlive it by up to a second.
+
+**Note:** A `Table` without a schema is created and used in the current schema of the connection, the first existing schema of its `search_path` (`public` in a default installation), resolved once when the storage is created. Releases v3.4.0 to v3.7.5 always used `public`: if your connection's current schema differs, set `Table: "public.fiber_storage"` to keep using that table, or move it with `ALTER TABLE public.fiber_storage SET SCHEMA <schema>`. A role that may not create tables in its current schema now fails at start-up (SQLSTATE 42501) where it used the table in `public`; set `Table: "public.fiber_storage"` for it.
+
+**Note:** Keys are stored in a `text` column, which holds no NUL byte and, in a database whose encoding is `UTF8`, only valid UTF-8. `Get` and `Delete` treat a key the database refuses as text as missing, and `Set` returns `ErrInvalidKey` for it. Hash keys that may carry arbitrary bytes, such as ones built from untrusted input, before passing them in.
 
 ### Installation
 Postgres is tested on the 2 last [Go versions](https://golang.org/dl/) with support for modules. So make sure to initialize one first if you didn't do that yet:
@@ -106,7 +114,10 @@ type Config struct {
 	// Optional. Default is "fiber"
 	Database string
 
-	// Table name
+	// Table name, optionally qualified as schema.table; a name with more dots is
+	// refused. Without a schema the table lives in the current schema of the
+	// connection (the first existing schema of its search_path), not necessarily
+	// in public.
 	//
 	// Optional. Default is "fiber_storage"
 	Table string
@@ -148,5 +159,32 @@ var ConfigDefault = Config{
 	Reset:         false,
 	Unlogged:      false,
 	GCInterval:    10 * time.Second,
+}
+```
+
+### Using an Existing Postgres Connection
+If your application already holds a `*pgxpool.Pool`, you can build the storage on it instead of opening a second pool. This is the same as setting `Config.DB`.
+
+The pool stays yours to close: `Close` on a storage built this way stops the garbage collector but leaves the pool open, so the rest of your application keeps working. The storage itself is closed: any operation on it afterwards returns `ErrClosed`.
+
+```go
+import (
+    "context"
+
+    "github.com/gofiber/storage/postgres/v3"
+    "github.com/jackc/pgx/v5/pgxpool"
+)
+
+func main() {
+    pool, err := pgxpool.New(context.Background(), "postgres://user:password@localhost:5432/fiber")
+    if err != nil {
+        panic(err)
+    }
+    defer pool.Close()
+
+    store := postgres.NewFromConnection(pool, postgres.Config{
+        Table: "fiber_storage",
+    })
+    defer store.Close()
 }
 ```

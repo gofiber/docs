@@ -20,6 +20,8 @@ A MongoDB storage driver using [mongodb/mongo-go-driver](https://github.com/mong
 ```go
 func New(config ...Config) Storage
 func NewWithContext(ctx context.Context, config ...Config) *Storage
+func NewFromConnection(client *mongo.Client, config ...Config) *Storage
+func NewFromConnectionWithContext(ctx context.Context, client *mongo.Client, config ...Config) *Storage
 func (s *Storage) Get(key string) ([]byte, error)
 func (s *Storage) GetWithContext(ctx context.Context, key string) ([]byte, error)
 func (s *Storage) Set(key string, val []byte, exp time.Duration) error
@@ -31,6 +33,9 @@ func (s *Storage) ResetWithContext(ctx context.Context) error
 func (s *Storage) Close() error
 func (s *Storage) Conn() *mongo.Database
 ```
+
+**Note:** `Reset` deletes the documents and keeps the collection with its indexes. Its cost grows with the collection, each deleted document is replicated on its own and the disk space stays allocated; if it fails or its context ends, only part of the keys may be gone, so call it again.
+
 ### Installation
 MongoDB is tested on the 2 last [Go versions](https://golang.org/dl/) with support for modules. So make sure to initialize one first if you didn't do that yet:
 ```bash
@@ -38,13 +43,13 @@ go mod init github.com/<user>/<repo>
 ```
 And then install the mongodb implementation:
 ```bash
-go get github.com/gofiber/storage/mongodb/v2
+go get github.com/gofiber/storage/mongodb/v3
 ```
 
 ### Examples
 Import the storage package.
 ```go
-import "github.com/gofiber/storage/mongodb/v2"
+import "github.com/gofiber/storage/mongodb/v3"
 ```
 
 You can use the following possibilities to create a storage:
@@ -125,5 +130,34 @@ var ConfigDefault = Config{
 	Database:      "fiber",
 	Collection:    "fiber_storage",
 	Reset:         false,
+}
+```
+
+### Using an Existing MongoDB Connection
+If your application already holds a `*mongo.Client`, you can build the storage on it instead of connecting a second time. Only the `Database`, `Collection` and `Reset` options are read; the connection settings come from the client.
+
+The client stays yours to disconnect: `Close` on a storage built this way leaves it connected, so the rest of your application keeps working. The storage itself is closed, and any operation on it afterwards returns `ErrClosed`.
+
+```go
+import (
+    "context"
+
+    "github.com/gofiber/storage/mongodb/v3"
+    "go.mongodb.org/mongo-driver/v2/mongo"
+    "go.mongodb.org/mongo-driver/v2/mongo/options"
+)
+
+func main() {
+    client, err := mongo.Connect(options.Client().ApplyURI("mongodb://localhost:27017"))
+    if err != nil {
+        panic(err)
+    }
+    defer client.Disconnect(context.Background())
+
+    store := mongodb.NewFromConnection(client, mongodb.Config{
+        Database:   "fiber",
+        Collection: "fiber_storage",
+    })
+    defer store.Close()
 }
 ```
