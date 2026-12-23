@@ -347,6 +347,10 @@ function headerNav(): any[] {
                     label: '🍳️ Recipes',
                     href: 'https://github.com/gofiber/recipes',
                 },
+                {
+                    label: '🧩 Skills',
+                    href: 'https://github.com/gofiber/skills',
+                },
             ],
         },
     ];

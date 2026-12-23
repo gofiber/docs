@@ -324,12 +324,12 @@
   width: 100%;
 }
 
-.extRow {
+.extRow,
+.learnRow {
   grid-template-columns: repeat(3, 1fr);
 }
 
-.foundRow,
-.learnRow {
+.foundRow {
   grid-template-columns: repeat(2, 1fr);
   max-width: 30rem;
 }

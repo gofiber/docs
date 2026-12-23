@@ -132,6 +132,15 @@ export const nodes: LandscapeNode[] = [
         link: { href: "https://docs.gofiber.io/recipes/", label: "Browse recipes" },
     },
     {
+        key: "skills",
+        label: "Agent Skills",
+        repo: "github.com/gofiber/skills",
+        kind: "learning",
+        blurb:
+            "A plugin for Claude Code, Codex, and other coding agents: skills for routing, middleware, and the request context in Fiber v3, plus the migration from v2.",
+        link: { href: "https://github.com/gofiber/skills", label: "Skills repository" },
+    },
+    {
         key: "awesome",
         label: "Awesome Fiber",
         repo: "github.com/gofiber/awesome-fiber",
