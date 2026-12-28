@@ -47,8 +47,8 @@ limiter keys on the caller's client ID and allows 20 requests per 30 seconds:
 with `-atomic`. A burst function opens 200 requests with the same
 `X-Client-ID`, spreads them round-robin over the replicas the way a load
 balancer would, releases them together and counts the status codes. Before
-each run I emptied Redis with `redis-cli flushall`, so every run starts with
-a fresh window.
+each run I emptied a throwaway Redis with `redis-cli flushall`, so every run
+starts with a fresh window.
 
 ```console
 $ go run .
@@ -215,9 +215,10 @@ counters, such as redis v3.6.6.
 
 `AtomicFixedWindow` keeps its counters under `limiter-count:` plus the key.
 `FixedWindow` and `SlidingWindow` keep their entries under `limiter:`. The
-docs say every window starts over once when you switch. During a rolling
-deploy there is a second effect: until the last old replica is gone, two
-namespaces count the same client side by side, each up to `Max`.
+docs say a window starts over when you switch, unless the namespace you switch
+to still holds a live entry for the key. During a rolling deploy there is a
+second effect: until the last old replica is gone, two namespaces count the
+same client side by side, each up to `Max`.
 
 `-rollout` keeps replica 0 on `FixedWindow` and moves the other to the atomic
 strategy:
@@ -232,6 +233,14 @@ Max 20: 40 admitted, 160 refused
 It was 40 in all 10 runs. Each namespace had one counting limiter, and one
 limiter alone is exact, so each admitted exactly `Max`. With more old
 replicas still running, the `FixedWindow` share also races as before.
+
+A rollback takes the live-entry exception the other way. Within one
+30-second window, I ran a `FixedWindow` burst, then an atomic one, then
+`FixedWindow` again. The first admitted 30, the atomic burst got its 20 from a
+fresh counter, and the last admitted 0: the old `limiter:` entry was still
+alive with its 30 hits, and the old strategy picked it up. Rolling back gives
+nobody a fresh window, and a client that spent its budget before the switch
+stays refused until that entry expires.
 
 For a limit that protects a backend, a window or two at twice the rate is
 usually fine. For a limit that stops password guessing on a login route, it
@@ -259,18 +268,23 @@ the burst.
 
 Pointing every limiter at the same Redis shares a Fiber rate limit across
 instances. `LimiterMiddleware: limiter.AtomicFixedWindow{}`, on a storage
-that passes the `fiber.IncrementStorage` check, makes it exact.
+that passes the `fiber.IncrementStorage` check, makes it exact, as long as
+`SkipSuccessfulRequests` and `SkipFailedRequests` stay unset: a hit either one
+gives back no longer counts, so more than `Max` can pass in that window.
 
 ## The Program Behind Every Number
 
 The program needs a Redis on `127.0.0.1:6379` and ports 3001 to 3004 free.
-Empty Redis between runs, so each starts with a new window:
+Delete its two limiter keys between runs, so each starts with a new window.
+That touches nothing else on the server, unlike `flushall`, which I only ran
+on a throwaway instance:
 
 ```bash
 go mod init example.com/burst
 go get github.com/gofiber/fiber/v3@v3.8.0
 go get github.com/gofiber/storage/redis/v3@v3.7.0
-redis-cli flushall && go run . -replicas 4 -atomic
+redis-cli del limiter:client-42 limiter-count:client-42
+go run . -replicas 4 -atomic
 ```
 
 <!-- markdownlint-disable MD033 -->
